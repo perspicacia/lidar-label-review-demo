@@ -3,13 +3,18 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 const root=new URL('../docs/',import.meta.url), text=async p=>readFile(new URL(p,root),'utf8');
 for(const path of ['index.html','web/navy/index.html']){
- test(`${path}: keep the product title and header actions without a duplicate caption`,async()=>{
+ test(`${path}: the navy title and frame controls precede work; progress and shortcuts directly precede the worklist`,async()=>{
   const doc=await text(path),title='LiDAR 3D Label Review Assistant';
   assert.equal(doc.includes('라벨 검수 작업대'),false,'remove the redundant caption rather than hiding it');
   assert.deepEqual([...doc.matchAll(/<h1\b[^>]*>([^<]*)<\/h1>/g)].map(m=>m[1]),[title]);
   assert.ok(doc.includes(`<title>${title}</title>`));
-  const header=doc.match(/<header\b[^>]*id="review-caption"[^>]*>([\s\S]*?)<\/header>/)?.[1]??'';
-  for(const id of ['progress','open-worklist','guide-open'])assert.ok(header.includes(`id="${id}"`),id);
+  const mast=doc.match(/<header\b[^>]*id="masthead"[^>]*>([\s\S]*?)<\/header>/)?.[1]??'';
+  for(const id of ['frame-prev','frame-picker','frame-next'])assert.ok(mast.includes(`id="${id}"`),id);
+  const pos=id=>doc.indexOf(`id="${id}"`);
+  assert.ok(pos('masthead')<pos('view-area')&&pos('view-area')<pos('review-caption')&&pos('object-views')<pos('review-caption')&&pos('inspector')<pos('review-caption'),'shortcuts follow the work, not the masthead');
+  const nav=doc.match(/<nav\b[^>]*id="review-caption"[^>]*>([\s\S]*?)<\/nav>\s*<section id="worklist"/)?.[1]??'';
+  for(const id of ['progress','open-worklist','guide-open']){assert.ok(nav.includes(`id="${id}"`),id);assert.equal(doc.split(`id="${id}"`).length,2);}
+  assert.ok(!nav.includes('frame-picker'));
  });
 }
 test('the project URL itself opens the operable workspace without presentation links',async()=>{

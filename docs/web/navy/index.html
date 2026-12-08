@@ -6,19 +6,13 @@
   <meta name="theme-color" content="#162c4e">
 <link rel="icon" type="image/svg+xml" href="./review-icon.svg">
   <title>LiDAR 3D Label Review Assistant</title>
-  <link rel="stylesheet" href="./style.css?v=public15">
-  <script type="module" src="./pages_entry.mjs?v=public15"></script>
+  <link rel="stylesheet" href="./style.css?v=public16">
+  <script type="module" src="./pages_entry.mjs?v=public16"></script>
 </head>
 <body>
   <a class="skip-link" href="#cloud">점군 화면으로 이동</a>
   <div class="board">
-    <header id="review-caption" class="review-caption caption-actions">
-      <span id="progress" class="progress" aria-live="polite"></span>
-      <a id="open-worklist" class="queue-shortcut" href="#worklist-toggle">작업 목록</a>
-      <button id="guide-open" class="guide-trigger" type="button" aria-haspopup="dialog" aria-controls="guide-dialog">검수 기준</button>
-    </header>
-    <div id="synthetic-banner" class="synthetic" role="status" hidden>연습용 합성 장면 · 실제 검수가 아닙니다</div>
-<header id="masthead" class="masthead">
+    <header id="masthead" class="masthead">
       <h1>LiDAR 3D Label Review Assistant</h1>
       <nav class="frame-nav" aria-label="프레임 선택">
         <span id="frame-source" class="frame-source"></span>
@@ -28,7 +22,8 @@
         <button id="frame-next" type="button" aria-label="다음 프레임" title="다음 프레임"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m6 3 5 5-5 5"/></svg></button>
       </nav>
     </header>
-  <main class="workspace">
+    <div id="synthetic-banner" class="synthetic" role="status" hidden>연습용 합성 장면 · 실제 검수가 아닙니다</div>
+  <main id="review-workspace" class="workspace">
     <section id="view-area" class="view-area" aria-label="3D 점군 보기">
       <div id="view-toolbar" class="view-toolbar">
         <strong class="view-label">점군</strong>
@@ -190,6 +185,11 @@
         <button id="open-saved-review" type="button" hidden>저장된 기록 열기</button>
       </div>
     </section>
+    <nav id="review-caption" class="review-caption" aria-label="검수 진행과 도움말">
+      <span id="progress" class="progress" aria-live="polite"></span>
+      <a id="open-worklist" class="queue-shortcut" href="#worklist-toggle">작업 목록</a>
+      <button id="guide-open" class="guide-trigger" type="button" aria-haspopup="dialog" aria-controls="guide-dialog">검수 기준</button>
+    </nav>
     <section id="worklist" class="worklist" aria-labelledby="worklist-heading">
       <div id="queue-bar" class="queue-bar">
         <button id="worklist-toggle" class="disclosure" type="button" aria-expanded="false" aria-controls="worklist-body">

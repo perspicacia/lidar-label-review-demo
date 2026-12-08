@@ -30,19 +30,25 @@ textarea { display: block; width: 100%; resize: vertical; }
 /* Give spare screen width to the evidence, not to outer gutters or a growing form. */
 .board {
   --gutter: clamp(4px, .65vw, 12px);
-  min-width: 0; padding: 0 var(--gutter) 10px;
-  padding-left: max(var(--gutter), env(safe-area-inset-left));
-  padding-right: max(var(--gutter), env(safe-area-inset-right));
+  --edge-left: max(var(--gutter), env(safe-area-inset-left));
+  --edge-right: max(var(--gutter), env(safe-area-inset-right));
+  min-width: 0; padding: 0 var(--edge-right) 10px var(--edge-left);
 }
-.review-caption, .masthead, .caption-actions, .frame-nav { display: flex; align-items: center; gap: 10px; }
-.review-caption, .masthead { justify-content: space-between; }
-.review-caption { min-height: 45px; font-size: .9375rem; }
-.review-caption strong { font-weight: 650; }
-.caption-actions { justify-content: flex-end; color: var(--muted); font-size: .84375rem; }
+.review-caption, .masthead, .frame-nav { display: flex; align-items: center; gap: 10px; }
+.review-caption {
+  grid-area: shortcuts; justify-content: flex-end; flex-wrap: wrap; gap: 0 10px;
+  min-height: 45px; padding-inline: clamp(8px, 1vw, 15px); border-top: 1px solid var(--line);
+  color: var(--muted); background: var(--paper); font-size: .875rem;
+}
 .progress, #list-count, #frame-box-count { font-variant-numeric: tabular-nums; }
 .queue-shortcut, .guide-trigger { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; padding: 0 3px; border: 0; color: var(--muted); background: none; font-size: inherit; white-space: nowrap; text-decoration: underline; text-underline-offset: 3px; }
 .synthetic { padding: 4px 14px; border: 1px solid #d7bc83; border-bottom: 0; background: #fff3d8; color: #734513; font-size: .875rem; font-weight: 650; }
-.masthead { border: 1px solid var(--line); border-top: 2px solid var(--ink); border-bottom: 0; min-height: 54px; padding: 3px 15px; background: var(--white); }
+.masthead {
+  --mast-pad: 15px; justify-content: space-between; min-height: 54px;
+  margin-left: calc(0px - var(--edge-left)); margin-right: calc(0px - var(--edge-right));
+  padding: 3px calc(var(--edge-right) + var(--mast-pad)) 3px calc(var(--edge-left) + var(--mast-pad));
+  color: #f6f9ff; background: var(--brand-header);
+}
 .masthead h1 { min-width: 0; font-size: 1.25rem; font-weight: 720; letter-spacing: -.025em; line-height: 1.35; }
 .frame-nav { min-width: 0; gap: 1px; color: var(--muted); font-size: .875rem; font-variant-numeric: tabular-nums; }
 .frame-source:not(:empty)::after { content: ' /'; margin-left: 5px; }
@@ -51,8 +57,8 @@ textarea { display: block; width: 100%; resize: vertical; }
 .frame-nav select { width: auto; max-width: min(22rem, 55vw); padding: 0 3px; border: 0; background-color: transparent; font-weight: 620; }
 .workspace {
   display: grid; grid-template-columns: minmax(0, 1fr) clamp(280px, 19%, 310px);
-  grid-template-areas: 'view faces' 'view judge' 'queue queue';
-  grid-template-rows: auto 1fr auto; gap: 0;
+  grid-template-areas: 'view faces' 'view judge' 'shortcuts shortcuts' 'queue queue';
+  grid-template-rows: auto 1fr auto auto; gap: 0;
   border: 1px solid var(--line); background: var(--night);
 }
 .workspace > * { min-width: 0; }
@@ -303,9 +309,6 @@ summary::-webkit-details-marker { display: none; }
 .guide-caveat { color: var(--muted); border-top: 1px solid var(--line); padding-top: 10px; font-size: .82rem; }
 
 @media (min-width: 900px) {
-  .review-caption { min-height: 44px; margin-block-end: -4px; position: relative; z-index: 1; }
-  .review-caption > strong, .review-caption .progress { position: relative; top: -4px; }
-  .caption-actions :is(.queue-shortcut, .guide-trigger) { padding-block-end: 8px; }
   .view-toolbar { min-height: 46px; }
   .face-strip { padding-bottom: 13px; }
   .face-strip figcaption { padding-bottom: 3px; }
@@ -316,10 +319,10 @@ summary::-webkit-details-marker { display: none; }
 
 @media (max-width: 899px) {
   /* Stack instead of squeezing the canvas between a rail and the viewport edge. */
-  .workspace { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'view' 'faces' 'judge' 'queue'; grid-template-rows: auto; }
+  .workspace { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'view' 'faces' 'judge' 'shortcuts' 'queue'; grid-template-rows: auto; }
   .canvas-wrap { height: clamp(258px, 55vh, 590px); height: clamp(258px, 55svh, 590px); }
   .inspector { padding: 12px; border-left: 0; }
-  .masthead { padding-inline: 12px; }
+  .masthead { --mast-pad: 12px; }
   .view-toolbar { gap: 0; padding-inline: 8px; }
   .view-toolbar kbd { display: none; }
   .faces-head { gap: 6px; flex-wrap: wrap; }
@@ -327,9 +330,8 @@ summary::-webkit-details-marker { display: none; }
   #category-details:not([open]) #category-compact { max-width: 14ch; }
 }
 @media (max-width: 730px) {
-  .review-caption { gap: 8px; font-size: .875rem; }
-  .caption-actions { gap: 6px; font-size: .765rem; }
-  .masthead { flex-wrap: wrap; gap: 0 12px; padding: 4px 12px; }
+  .review-caption { column-gap: 8px; }
+  .masthead { flex-wrap: wrap; gap: 0 12px; padding-block: 4px; }
   .masthead h1 { font-size: 1.125rem; }
   .frame-nav { margin-left: auto; }
   .canvas-wrap { height: clamp(225px, 48vh, 435px); height: clamp(225px, 48svh, 435px); }
@@ -367,13 +369,11 @@ summary::-webkit-details-marker { display: none; }
   .frame-nav { margin-left: 0; }
   .view-label { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
   .view-toolbar { justify-content: space-between; }
-  .caption-actions { flex-wrap: wrap; justify-content: flex-end; gap: 0 5px; }
-  .progress { font-size: .735rem; }
+
   #worklist-toggle { flex-basis: 100%; }
 }
 @media (max-width: 359px) {
-  .review-caption { flex-wrap: wrap; gap: 0 6px; }
-  .caption-actions { margin-left: auto; }
+
   .view-toolbar { gap: 0; padding-inline: 2px; }
   .view-switch { margin-left: auto; }
   .view-toolbar button { padding-inline: 1px; font-size: .735rem; }
@@ -393,10 +393,8 @@ summary::-webkit-details-marker { display: none; }
   --night: var(--brand-canvas); --night-bar: var(--brand-toolbar);
   --night-rule: #425a79; --pale: #edf4fe; --dim: #c0d0e3; --dock: #e4edf8;
 }
-.masthead { background: var(--brand-header); color: #f6f9ff; border-color: #253f62; }
-.masthead h1, .masthead .queue-shortcut, .masthead .guide-trigger { color: #f6f9ff; }
-.masthead .progress, .masthead .frame-nav, .masthead .frame-source { color: #c9d8ed; }
-.masthead :is(button,select), .masthead .guide-trigger { color: #f6f9ff; background-color: #203d63; border-color: #536b8a; }
+.masthead .frame-nav, .masthead .frame-source { color: #c9d8ed; }
+.masthead :is(button,select) { color: #f6f9ff; background-color: #203d63; border-color: #536b8a; }
 .masthead .app-icon { color: #eff6ff; background-color: #2d507d; }
 .masthead .frame-nav select option { background: white; color: #172d48; }
 .masthead :is(button,select):hover:not(:disabled) { background-color: #345984; color: white; }
@@ -509,17 +507,9 @@ summary::-webkit-details-marker { display: none; }
 #camera-reference:hover:not(:disabled) { color: white; background: var(--brand-header); }
 @media (max-width: 730px) { #scene-photo { --photo-width: clamp(104px, 30%, 142px); } }
 
-/* In short landscapes, share one header row instead of spending a whole row on
-   review shortcuts. Leave every control in flow and the inset at its usual size. */
+/* Use the available landscape width for the frame controls and point evidence. */
 @media (orientation: landscape) and (min-width: 30rem) and (max-height: 44rem) {
-  .board { display: flex; flex-wrap: wrap; }
-  .board > * { flex: 1 0 100%; }
-  .synthetic { order: -2; }
-  .masthead { order: -1; flex: 1 1 19rem; }
   .frame-nav { flex-shrink: 0; }
-  .review-caption { flex: 0 1 auto; flex-wrap: wrap; max-width: 35%; gap: 0 8px; margin: 0; margin-inline-start: auto; padding-inline: 8px; }
-  .review-caption .progress { top: auto; }
-  .caption-actions :is(.queue-shortcut, .guide-trigger) { padding-block-end: 0; }
   .scene-colors { display: grid; grid-template-columns: fit-content(35%) minmax(0, 1fr); align-items: center; gap: 8px; padding-block: 4px; }
   .scene-colors-head { display: grid; margin: 0; max-width: none; }
   .canvas-wrap { min-height: 16rem; }
@@ -557,25 +547,20 @@ summary::-webkit-details-marker { display: none; }
   .faces-head { padding: 2px 7px; }
 }
 @media (max-width: 540px) and (max-height: 750px) and (orientation: portrait) {
-  /* Keep the title across both columns; the timeline and its shortcuts share
-     the next line. Reclaim header rows, not the height of the point canvas. */
-  .board { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
-  .board > * { grid-column: 1 / -1; }
-  .masthead { grid-area: 1 / 1 / 2 / -1; display: grid; grid-template-columns: subgrid; gap: 0; padding: 2px 5px; }
+  /* Keep frame navigation compact; do not borrow height from the point canvas. */
+  .masthead { --mast-pad: 5px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; padding-block: 2px; }
   .masthead h1 { grid-column: 1 / -1; font-size: 1.0625rem; line-height: 1.25; }
   .frame-nav { grid-column: 1; display: grid; grid-template-columns: 44px minmax(0, auto) 44px; margin: 0; justify-self: start; }
   .frame-source { grid-column: 1 / -1; font-size: .8125rem; line-height: 1.2; }
   .frame-source:not(:empty)::after { content: none; }
-  .review-caption { grid-area: 1 / 2; z-index: 1; align-self: end; display: grid; grid-template-columns: auto auto; gap: 0 4px; padding-inline: 5px; color: #c9d8ed; }
-  .review-caption .progress { grid-column: 1 / -1; text-align: end; }
-  .review-caption :is(a,button) { color: var(--pale); }
+
   .scene-colors { padding-block: 2px; }
   .scene-colors-head { margin-bottom: 1px; line-height: 1.25; }
   .face-strip canvas { height: clamp(56px, min(17vw, 10svh), 72px); }
   @media (max-height: 545px) {
     /* Keep the legend beside its filters: one row, with all text and targets intact. */
     .masthead { padding-block: 0; }
-    .masthead h1, .frame-source, .review-caption .progress { line-height: 1.1; }
+    .masthead h1, .frame-source { line-height: 1.1; }
     .frame-nav { row-gap: 0; }
     .scene-colors { display: grid; grid-template-columns: 1fr 2fr; align-items: center; gap: 3px; padding: 0 2px; }
     .scene-colors-head { display: block; margin: 0; line-height: 1.16; word-break: keep-all; }
@@ -592,8 +577,8 @@ summary::-webkit-details-marker { display: none; }
        (min-width: 541px) and (max-width: 899px) and (max-height: 790px) {
   .workspace {
     grid-template-columns: max(310px, 49%) minmax(0, 1fr);
-    grid-template-areas: 'tools tiles' 'colors tiles' 'scene scene' 'back back' 'detail detail' 'judge judge' 'queue queue';
-    grid-template-rows: repeat(7, auto);
+    grid-template-areas: 'tools tiles' 'colors tiles' 'scene scene' 'back back' 'detail detail' 'judge judge' 'shortcuts shortcuts' 'queue queue';
+    grid-template-rows: repeat(8, auto);
   }
   .view-area, .object-views { display: grid; grid-template-columns: subgrid; grid-template-rows: subgrid; }
   .view-area { grid-area: 1 / 1 / 5 / -1; }
@@ -620,12 +605,8 @@ summary::-webkit-details-marker { display: none; }
   .face-details { grid-area: 5 / 1 / 6 / -1; padding-top: 5px; }
   @media (max-height: 704px) and (orientation: landscape) {
     .masthead { min-height: 46px; padding-block: 0; }
-    .review-caption { align-content: center; }
-    .review-caption .progress { text-align: end; }
   }
   @media (max-width: 730px) {
-    .review-caption { display: grid; grid-template-columns: auto auto; align-content: center; }
-    .review-caption .progress { grid-column: 1 / -1; }
     .view-toolbar button { padding-inline: 1px; font-size: .75rem; }
     #object-views .face-strip figcaption { display: grid; }
   }

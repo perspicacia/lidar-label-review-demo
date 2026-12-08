@@ -54,7 +54,8 @@ test('a partial shell, including either missing halo path, recovers once instead
       'locator-leader','locator-pin','canvas-target','locator-mode','locator-name','locator-id','locator-outside',
       'face-locate','return-to-size','face-edit-apply','retry-save','scene-photo','scene-photo-toggle',
       'scene-photo-content','photo-thumb','camera-reference','camera-preview','camera-detail','camera-expand','photo-placeholder','camera-status','photo-evidence',
-      'camera-resize','camera-size-controls','camera-size-smaller','camera-size-larger','camera-size-reset','face-display','face-details']){
+      'camera-resize','camera-size-controls','camera-size-smaller','camera-size-larger','camera-size-reset','face-display','face-details',
+      'review-workspace','review-caption','progress','open-worklist','guide-open']){
       const doc=globalThis.document=shellWithout(missing),loc=globalThis.location=locationAt('/work/web/navy/');
       await import(`${entry}?missing=${missing}`); // Real opted-in entry; even constructing its file: transport would throw.
       assert.equal(loc.moves.length,1,`missing ${missing}`);

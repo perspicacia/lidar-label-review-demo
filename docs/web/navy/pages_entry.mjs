@@ -1,5 +1,5 @@
-import { boot, currentShell } from './app.mjs?v=public15';
-import { makePagesFetch } from './pages_transport.mjs?v=public15';
+import { boot, currentShell } from './app.mjs?v=public16';
+import { makePagesFetch } from './pages_transport.mjs?v=public16';
 
 export { currentShell };
 if (typeof document !== 'undefined') boot({
