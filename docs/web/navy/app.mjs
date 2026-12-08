@@ -131,7 +131,7 @@ export function boot(fetch) {
   const state = {
     frames: [], frameIndex: 0, frameIssue: '', session: null, selectedId: null, draft: null, savedMarks: new Map(), nextUnseen: null,
     localDrafts: new Map(), localBases: new Map(), beforeExclude: new Map(), dirty: false,
-    filter: 'attention', mode: 'pan', range: 'focus', camera: null, hits: [], faces: [],
+    filter: 'attention', mode: 'pan', range: 'overview', camera: null, hits: [], faces: [],
     checkedScene: null, checkedProjection: null,
     pendingLink: window.location?.hash ?? '',
     queueSerial: 0, requestSerial: 0, busy: true, redrawPending: false, pointers: new Map(), synthetic: false,
@@ -886,7 +886,8 @@ export function boot(fetch) {
       }
       startEvidence(session);renderInspector(); renderList(); setBusy(false);
       renderProjection();renderCategorySummary();
-      if (state.selectedId) focusSelected(); else overview();
+      // Selecting the initial or linked record does not request a close-up.
+      if (state.range === 'focus' && state.selectedId) focusSelected(); else overview();
       if (session.lockReason) setStatus(session.lockReason, true);
       else if (linkedId !== null && !linked) setStatus('링크의 상자를 찾지 못해 이 프레임의 기본 목록을 표시합니다.');
       if (!state.categoryIndex && !state.categoryError && !state.categoryLoading) void loadCategorySummary();
