@@ -4,7 +4,7 @@
   --ink: #213342; --muted: #425865; --line: #bcc9c9; --rule: #829494;
   --paper: #f2f5f4; --white: #fff; --night: #151e26; --night-bar: #1c2a35;
   --night-rule: #455664; --pale: #ecf2f0; --dim: #b3c1cb; --dock: #e7edeb;
-  --navy: #233c4b; --blue: #245b89; --orange: #8b4907; --red: #a02b36; --focus: #1763b2;
+  --navy: #233c4b; --blue: #245b89; --agreement-text: #245b36; --orange: #8b4907; --red: #a02b36; --focus: #1763b2;
   --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   font: 16px/1.48 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
   color: var(--ink); background: var(--paper);
@@ -67,7 +67,7 @@ textarea { display: block; width: 100%; resize: vertical; }
 .scene-color-options button { display: grid; align-content: center; justify-items: start; gap: 1px; min-width: 0; min-height: 44px; padding: 4px 8px; border: 1px solid var(--swatch); border-inline-start-width: 4px; border-radius: 4px; background: var(--tint); color: var(--level); text-align: left; line-height: 1.18; }
 [data-quick-filter=red] { --level: #842531; --tint: #ffedf0; --swatch: #f37d89; }
 [data-quick-filter=orange] { --level: #713802; --tint: #fff1df; --swatch: #efab65; }
-[data-quick-filter=blue] { --level: #164d78; --tint: #e6f3ff; --swatch: #79bdfa; }
+[data-quick-filter=blue] { --level: var(--agreement-text); --tint: #edf8eb; --swatch: #8cde7a; }
 .color-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; font-size: .9rem; font-weight: 750; }
 .color-name [data-level-count] { font-size: .75rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .color-meaning { font-size: .75rem; word-break: keep-all; }
@@ -161,7 +161,7 @@ textarea { display: block; width: 100%; resize: vertical; }
 .reason-row:has(#triage-label:empty) { display: none; }
 .triage-label { font-weight: 700; }
 .reason-row[data-level=orange] .triage-label { color: var(--orange); }
-.reason-row[data-level=blue] .triage-label { color: var(--blue); }
+.reason-row[data-level=blue] .triage-label { color: var(--agreement-text); }
 .reason-row[data-level=red] .triage-label { color: var(--red); }
 #triage-reason { margin-top: 2px; color: var(--muted); }
 fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
@@ -239,7 +239,7 @@ summary::-webkit-details-marker { display: none; }
 .queue-tools { margin-bottom: 8px; }
 .filters button { padding: 3px 8px; font-size: .85rem; }
 .filters button[data-filter=red], .filters button[data-filter=orange], .filters button[data-filter=blue] { display: grid; place-content: center; gap: 1px; line-height: 1.18; border-bottom: 3px solid var(--level); }
-[data-filter=red] { --level: var(--red); } [data-filter=orange] { --level: var(--orange); } [data-filter=blue] { --level: var(--blue); }
+[data-filter=red] { --level: var(--red); } [data-filter=orange] { --level: var(--orange); } [data-filter=blue] { --level: var(--agreement-text); }
 .filters button[aria-pressed=true], .category-scope button[aria-pressed=true] { border-color: var(--level, var(--navy)); background: var(--level, var(--navy)); color: var(--white); }
 .filter-meaning { font-size: .75rem; white-space: nowrap; }
 #list-count, #list-empty { font-size: .85rem; color: var(--muted); }
@@ -257,7 +257,7 @@ summary::-webkit-details-marker { display: none; }
 .item-state[data-mark=check]::before { content: '✓ '; font-weight: 800; }
 .item-state[data-mark=hold]::before { content: 'Ⅱ '; font-weight: 800; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: #747b85; }
-.dot[data-level=blue] { background: var(--blue); } .dot[data-level=orange] { background: var(--orange); } .dot[data-level=red] { background: var(--red); }
+.dot[data-level=blue] { background: var(--agreement-text); } .dot[data-level=orange] { background: var(--orange); } .dot[data-level=red] { background: var(--red); }
 .source-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 0 8px; padding-top: 1px; color: var(--muted); font-size: .765rem; }
 #source-credit { overflow-wrap: anywhere; }
 .source-strip > span:not(:empty) + span:not(:empty)::before { content: '· '; }

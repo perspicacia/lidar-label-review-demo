@@ -1,6 +1,6 @@
 // Run with a real browser Page; seed is derived from the original frame's boxes.
 // This is read-only: use an empty QA tab, not an operator's review session.
-export async function checkColorControls(page, url, seed, {anchor = false, interact = true, touch = false, screenshot} = {}) {
+export async function checkColorControls(page, url, seed, {anchor = false, interact = true, touch = false, screenshot, expectedInkBounds} = {}) {
   await page.goto('about:blank');
   await page.goto(url);
   await page.waitForFunction(() => document.querySelector('#object-views')?.dataset.state === 'ready', undefined, {timeout:40000});
@@ -18,7 +18,8 @@ export async function checkColorControls(page, url, seed, {anchor = false, inter
     const ink = {red:0,orange:0,blue:0}; let left=cv.width,right=-1,top=cv.height,bottom=-1;
     for(let i=0;i<rgba.length;i+=4){
       const [r,g,b]=[rgba[i],rgba[i+1],rgba[i+2]];
-      const key = r>105 && r-g>29 && b-g>2 ? 'red' : r>100 && r-g>18 && g-b>16 ? 'orange' : b>127 && b-g>24 && g-r>17 ? 'blue' : null;
+      // The source/filter key stays 'blue'; only the painted high-agreement hue is green.
+      const key = r>105 && r-g>29 && b-g>2 ? 'red' : r>100 && r-g>18 && g-b>16 ? 'orange' : g>110 && g-r>24 && g-b>35 ? 'blue' : null;
       if(key){ink[key]++; const offset=i/4,x=offset%cv.width,y=Math.floor(offset/cv.width);left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);}
     }
     const list=document.querySelector('#box-list'), head=list.querySelector('[data-id]');
@@ -41,7 +42,11 @@ export async function checkColorControls(page, url, seed, {anchor = false, inter
   ensure(!first.overflow && first.overview==='true' && first.track===seed.track && first.active===seed.active,'incorrect opening view, selection or overflow');
   if(!anchor)ensure(first.legends.every(b=>b.visible),'three touch-sized color controls must be on the first screen without scrolling');
   else ensure(first.expanded==='true' && first.firstRowVisible && levels.every(l=>first.rowsVisible.includes(l)),'worklist anchor must show its filters and unclipped first row');
-  ensure(levels.every(l=>first.ink[l]>=25) && first.bounds[2]-first.bounds[0] > Math.min(...first.cloud)*.57,'actual colored boxes not legible in the canvas');
+  ensure(levels.every(l=>first.ink[l]>=25),'all three source hues must be painted in the canvas');
+  // A different frame or aspect ratio can legitimately cover less of the canvas.
+  // For a palette-only release compare all four edges to the actual previous raster at the same pose.
+  if(expectedInkBounds)ensure(expectedInkBounds.length===4 && first.bounds.every((v,i)=>Math.abs(v-expectedInkBounds[i])<=1),'source wire extent changed from the measured baseline');
+  else ensure(first.bounds[2]-first.bounds[0] > Math.min(...first.cloud)*.57,'actual colored boxes not legible in the canvas');
   if(screenshot)await page.screenshot({path:screenshot});
   if(interact){
     const choose = async level => {

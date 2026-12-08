@@ -5,7 +5,7 @@ import { boxCorners, cameraBasis, moveCamera } from './core.mjs?v=2401';
 export const MIN_CAMERA_DISTANCE = 2;
 export const INK = Object.freeze({navy:'#10223b',inside:'#e7eeea',context:'#4b5e6b',
   shell:'#83929d',bare:'#a8b5bc',neighbor:'#435361',corner:'#fff6e8'});
-const TRIAGE_INK = Object.freeze({blue:'#79bdfa',orange:'#efab65',red:'#f37d89'});
+const TRIAGE_INK = Object.freeze({blue:'#8cde7a',orange:'#efab65',red:'#f37d89'});
 export const sourceOutline = level => TRIAGE_INK[level] ?? '#c6d5e4';
 export const EDGES = Array.from({length:8},(_,i)=>[1,2,4].filter(bit=>i<(i^bit)).map(bit=>[i,i^bit])).flat();
 const FACES = [[0,1,3,2],[4,5,7,6],[0,2,6,4],[1,3,7,5],[0,1,5,4],[2,3,7,6]];

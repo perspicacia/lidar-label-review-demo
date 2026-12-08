@@ -47,7 +47,7 @@ test('all three overview outlines stay legible without changing source picks or 
     assert.equal(anchors,selected&&region ? 8 : 0);
     return ink;
   }
-  for(const [level,color] of Object.entries({blue:'#79bdfa',orange:'#efab65',red:'#f37d89'})) {
+  for(const [level,color] of Object.entries({blue:'#8cde7a',orange:'#efab65',red:'#f37d89'})) {
     assert.deepEqual(stroke(level,true,focus),[color,1,1.5]);
     assert.deepEqual(stroke(level,true,null),[color,1,1.5]);
     assert.deepEqual(stroke(level,false,neighbor),['#435361',1,.8]);

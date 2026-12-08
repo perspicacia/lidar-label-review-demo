@@ -64,7 +64,7 @@ export function cameraShortcut({ key, code, shiftKey = false, mode = 'pan' }) {
 export const TRIAGE = Object.freeze({
   red: { label: '빨강 · 판단 근거 부족', approved: false, order: 0 },
   orange: { label: '주황 · 확인 필요', approved: false, order: 1 },
-  blue: { label: '파랑 · 맞을 가능성 높음 (AI 제안)', approved: false, order: 2 },
+  blue: { label: '초록 · 맞을 가능성 높음 (AI 제안)', approved: false, order: 2 },
 });
 
 export function displayTriageReason(box) {

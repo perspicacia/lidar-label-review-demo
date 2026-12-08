@@ -63,6 +63,13 @@ test('a partial shell, including either missing halo path, recovers once instead
   } finally {delete globalThis.document;delete globalThis.location;}
   const doc=shellWithout(null),loc=locationAt();assert.equal(currentShell(doc,loc),true);assert.deepEqual(loc.moves,[]);
 });
+test('a cached blue-labelled worklist cannot boot beside a green scene renderer',async()=>{
+  const {currentShell}=await import('../docs/web/navy/app.mjs');
+  const html=await readFile(new URL('index.html',root),'utf8'), release=html.match(/pages_entry\.mjs\?v=(public\d+)"/)[1];
+  const doc=shellWithout(null),original=doc.getElementById,loc=locationAt();
+  doc.getElementById=id=>id==='worklist'?{querySelector:q=>q.includes('초록')?null:original(id)}:original(id);
+  expectOneRecovery(()=>currentShell(doc,loc),doc,loc,release);
+});
 test('the white locator has the same geometry backed by dark ink on dense pale returns',async()=>{
   const css=await readFile(new URL('web/navy/style.css',root),'utf8');
   for(const page of ['index.html','web/navy/index.html']){

@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#162c4e">
 <link rel="icon" type="image/svg+xml" href="./review-icon.svg">
   <title>LiDAR 3D Label Review Assistant</title>
-  <link rel="stylesheet" href="./style.css?v=public14">
-  <script type="module" src="./pages_entry.mjs?v=public14"></script>
+  <link rel="stylesheet" href="./style.css?v=public15">
+  <script type="module" src="./pages_entry.mjs?v=public15"></script>
 </head>
 <body>
   <a class="skip-link" href="#cloud">점군 화면으로 이동</a>
@@ -50,7 +50,7 @@
         <div class="scene-color-options">
           <button type="button" data-quick-filter="red" aria-pressed="false" aria-controls="box-list" disabled><span class="color-name">빨강 <span data-level-count="red">—</span></span><span class="color-meaning">근거 부족</span></button>
           <button type="button" data-quick-filter="orange" aria-pressed="false" aria-controls="box-list" disabled><span class="color-name">주황 <span data-level-count="orange">—</span></span><span class="color-meaning">확인 필요</span></button>
-          <button type="button" data-quick-filter="blue" aria-pressed="false" aria-controls="box-list" disabled><span class="color-name">파랑 <span data-level-count="blue">—</span></span><span class="color-meaning">맞을 가능성 높음</span></button>
+          <button type="button" data-quick-filter="blue" aria-pressed="false" aria-controls="box-list" disabled><span class="color-name">초록 <span data-level-count="blue">—</span></span><span class="color-meaning">맞을 가능성 높음</span></button>
         </div>
       </div>
       <div class="canvas-wrap">
@@ -219,7 +219,7 @@
         <button type="button" data-filter="attention" aria-pressed="true">확인할 항목</button>
         <button type="button" data-filter="red" aria-pressed="false" aria-label="빨강: 판단 근거 부족, 사람이 직접 판단하거나 보류">빨강<span class="filter-meaning" aria-hidden="true">근거 부족</span></button>
         <button type="button" data-filter="orange" aria-pressed="false" aria-label="주황: 확인 필요, 사람이 살펴봐야 함">주황<span class="filter-meaning" aria-hidden="true">확인 필요</span></button>
-        <button type="button" data-filter="blue" aria-pressed="false" aria-label="파랑: 맞을 가능성 높음, AI 제안이며 승인 아님">파랑<span class="filter-meaning" aria-hidden="true">맞을 가능성 높음</span></button>
+        <button type="button" data-filter="blue" aria-pressed="false" aria-label="초록: 맞을 가능성 높음, AI 제안이며 승인 아님">초록<span class="filter-meaning" aria-hidden="true">맞을 가능성 높음</span></button>
         <button type="button" data-filter="all" aria-pressed="false">전체</button>
       </div>
           <span id="list-count"></span>
@@ -266,7 +266,7 @@
         <ul>
           <li><strong>빨강</strong> 상자 안 점이 적어 판단 근거가 부족해요.</li>
           <li><strong>주황</strong> 사람이 더 살펴봐야 해요.</li>
-          <li><strong>파랑</strong> 맞을 가능성이 높지만, 확인이 끝난 것은 아니에요.</li>
+          <li><strong>초록</strong> 맞을 가능성이 높지만, 확인이 끝난 것은 아니에요.</li>
         </ul>
         <p>색은 AI가 먼저 볼 순서를 제안할 뿐입니다. 맞고 틀림은 사람이 정합니다.</p>
       </section>
