@@ -1,5 +1,5 @@
-import {paintFaces} from './workstation_views.mjs?v=public13';
-import {sourceOutline} from './mira_render.mjs?v=public13';
+import {paintFaces} from './workstation_views.mjs?v=public14';
+import {sourceOutline} from './mira_render.mjs?v=public14';
 
 const MIN=.05, MAX=30, STEP=.1;
 const AXIS={length:0,width:1,height:2}, NAMES=['길이','너비','높이'];

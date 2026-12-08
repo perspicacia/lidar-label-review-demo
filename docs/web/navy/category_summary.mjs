@@ -1,4 +1,4 @@
-import { CATEGORIES } from './triage_core.mjs?v=public13';
+import { CATEGORIES } from './triage_core.mjs?v=public14';
 
 const NAMES = new Map(CATEGORIES);
 const VERDICTS = new Set(['confirm', 'correct', 'hold', 'exclude']);

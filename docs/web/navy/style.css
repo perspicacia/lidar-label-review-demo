@@ -453,7 +453,7 @@ summary::-webkit-details-marker { display: none; }
 /* A real front camera in the point view. Only its visible rectangle owns pointer input. */
 #scene-photo {
   --photo-width: clamp(156px, 18%, 256px);
-  position: absolute; z-index: 2; left: 6px; top: 6px; width: var(--photo-width); max-width: calc(100% - 12px);
+  position: absolute; z-index: 2; left: 6px; top: 6px; width: var(--photo-user-width, var(--photo-width)); max-width: calc(100% - 12px);
   border: 1px solid #768ca6; border-radius: 4px; overflow: hidden; background: var(--brand-header); color: var(--pale);
 }
 #scene-photo[data-corner=tr], #scene-photo[data-corner=br] { left: auto; right: 6px; }
@@ -464,9 +464,45 @@ summary::-webkit-details-marker { display: none; }
 #scene-photo-toggle span { color: #cfdfef; font-weight: 500; }
 #scene-photo[open] .photo-unfold, #scene-photo:not([open]) .photo-fold { display: none; }
 #scene-photo-toggle:focus-visible, #camera-reference:focus-visible { outline: 2px solid #ffcb8a; outline-offset: -3px; }
-#scene-photo .photo-thumb { width: 100%; height: auto; aspect-ratio: 1.95; border: 0; border-block: 1px solid #617891; background: var(--brand-canvas); }
+#scene-photo .photo-thumb { width: 100%; height: auto; aspect-ratio: 1.95; border: 0; background: var(--brand-canvas); }
 #scene-photo #camera-preview { object-fit: contain; object-position: center; }
-#scene-photo #camera-detail { object-fit: fill; }
+#scene-photo #camera-detail { object-fit: contain; }
+/* Paint the hairlines over the viewport. A layout border squashes the crop's drawing buffer
+   by two CSS pixels, particularly noticeable in the smallest window. */
+#scene-photo .photo-thumb::after { content: ''; position: absolute; inset: 0; border-block: 1px solid #617891; pointer-events: none; }
+/* The handle and the native fold share the original header height, never its hit target. */
+#scene-photo[open] { container: front-photo / inline-size; }
+#scene-photo[open] > #scene-photo-toggle { width: calc(100% - 44px); word-break: keep-all; }
+#scene-photo[open][data-corner$=r] > #scene-photo-toggle { margin-left: 44px; }
+#camera-resize, #camera-size-controls button { color: var(--pale); background: var(--night-bar); border-color: var(--rule); }
+#camera-resize { position: absolute; top: 0; right: 0; display: grid; place-content: center; justify-items: center; gap: 1px;
+  width: 44px; height: 44px; padding: 0; border: 0; border-left: 1px solid var(--night-rule); border-radius: 0;
+  cursor: ew-resize; touch-action: none; user-select: none; -webkit-user-select: none; font-size: .75rem; line-height: 1.1; }
+#camera-resize svg { pointer-events: none; width: 18px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+#scene-photo[data-corner$=r] #camera-resize { right: auto; left: 0; border: 0; border-right: 1px solid var(--night-rule); }
+/* Remove the closed details box itself; content-visibility alone can retain stale child rectangles. */
+#scene-photo:not([open])::details-content { display: none; }
+#scene-photo:not([open]) :is(#camera-resize, #camera-size-controls) { display: none; }
+@container front-photo (max-width: 178px) {
+  #scene-photo[open] > #scene-photo-toggle { gap: 2px; padding-inline: 4px; line-height: 1.2; }
+}
+@container front-photo (max-width: 124px) {
+  #scene-photo[open] .photo-fold { display: none; }
+}
+/* The occasional size choices open toward the cloud, not over the photo or its actions. */
+#scene-photo:has(#camera-size-controls:not([hidden])) { overflow: visible; }
+#camera-size-controls { position: absolute; left: calc(100% + 4px); top: 0; display: grid; gap: 2px; padding: 2px;
+  border: 1px solid var(--rule); border-radius: 4px; background: var(--brand-header); }
+#camera-size-controls button { min-width: 44px; min-height: 44px; padding: 2px 4px; white-space: nowrap; font-size: .8125rem; }
+#scene-photo[data-corner$=r] #camera-size-controls { left: auto; right: calc(100% + 4px); }
+#scene-photo[data-corner^=b] #camera-size-controls { top: auto; bottom: 0; }
+#scene-photo #camera-size-controls[data-pinned] { inset: var(--choices-y) auto auto var(--choices-x); width: max-content; z-index: 1; }
+#scene-photo[data-corner$=r] #camera-size-controls[data-pinned] { left: auto; right: var(--choices-x); }
+#scene-photo[data-corner^=b] #camera-size-controls[data-pinned] { top: auto; bottom: var(--choices-y); }
+/* On a short landscape only a strip of the canvas is above the fold. Keep all three targets in it. */
+@media (orientation: landscape) and (max-height: 24rem) { #camera-size-controls { grid-auto-flow: column; } }
+#scene-photo :is(#camera-resize, #camera-size-controls button):hover { background: var(--brand-action); }
+#scene-photo :is(#camera-resize, #camera-size-controls button):focus-visible { outline: 2px solid #ffcb8a; outline-offset: -3px; }
 #scene-photo figcaption { margin: 0; padding: 3px 7px 4px; color: #d9e6f3; font-size: .75rem; line-height: 1.3; }
 #scene-photo[data-sync=reference] #camera-status { color: #ffcf95; }
 #camera-reference { position: absolute; inset: 0; width: 100%; min-height: 44px; padding: 0 3px; color: #ffdbad; background: var(--brand-canvas); border: 0; font-size: .8125rem; }

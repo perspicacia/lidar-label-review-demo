@@ -1,18 +1,19 @@
-import { createSession, TRIAGE, CATEGORIES, visibleBoxes, nextBoxId, nextUnreviewed, savedReviewMarks, nextFrameIndex, draftFor, pointRenderPlan, rebaseVerifiedDraftBases, humanProposal, humanProposalSummary, humanDecisionStatus, excludedFrameIds, sourceBadgeText, pickBoxAt, cameraShortcut, zoomDistance, publisherClassLabel, displayTriageReason } from './triage_core.mjs?v=public13';
-import {createReviewAutosaver, resumeFrameIndex} from './review_autosave.mjs?v=public13';
+import { createSession, TRIAGE, CATEGORIES, visibleBoxes, nextBoxId, nextUnreviewed, savedReviewMarks, nextFrameIndex, draftFor, pointRenderPlan, rebaseVerifiedDraftBases, humanProposal, humanProposalSummary, humanDecisionStatus, excludedFrameIds, sourceBadgeText, pickBoxAt, cameraShortcut, zoomDistance, publisherClassLabel, displayTriageReason } from './triage_core.mjs?v=public14';
+import {createReviewAutosaver, resumeFrameIndex} from './review_autosave.mjs?v=public14';
 import { boxCorners } from './core.mjs?v=2401';
 import { fitSceneOverview, fitSourceCamera, sceneProjection, moveSceneCamera as moveCamera, focusNeighborhood, sampleProjection,
-  paintCropRows, paintSourceWire, INK, EDGES } from './mira_render.mjs?v=public13';
+  paintCropRows, paintSourceWire, INK, EDGES } from './mira_render.mjs?v=public14';
 import { validateCameraManifest, verifyCameraResponse, cameraStatus } from './camera_core.mjs?v=2401';
 import { validateProjectionIndex, segmentsForBox } from './camera_projection.mjs?v=2401';
-import { validateCategoryIndex, summarizeCategories } from './category_summary.mjs?v=public13';
+import { validateCategoryIndex, summarizeCategories } from './category_summary.mjs?v=public14';
 import { paintReviewMarks } from './review_mark_layer.mjs?v=2401';
-import {createSceneTargetView} from './scene_target_view.mjs?v=public13';
-import {chooseInsetCorner} from './camera_inset_layout.mjs?v=public13';
+import {createSceneTargetView} from './scene_target_view.mjs?v=public14';
+import {chooseInsetCorner} from './camera_inset_layout.mjs?v=public14';
+import {createCameraInsetSize} from './camera_inset_size.mjs?v=public14';
 
 import { loadFocusFrame, cropFocusPoints } from './focus_cloud.mjs?v=public2';
-import {createFaceResizeEditor} from './face_resize.mjs?v=public13';
-import { createFocusLayer, paintPhotoDetail } from './workstation_views.mjs?v=public13';
+import {createFaceResizeEditor} from './face_resize.mjs?v=public14';
+import { createFocusLayer, paintPhotoDetail } from './workstation_views.mjs?v=public14';
 
 export async function loadCameraIndex(fetcher, frames) {
   const response = await fetcher('/web/cameras/selected.json?v=1', { cache: 'no-store' });
@@ -127,6 +128,8 @@ const shellParts = [
   ['view-area', '.canvas-wrap > details#scene-photo'],
   ['scene-photo', 'summary#scene-photo-toggle', 'figure#scene-photo-content', '#camera-preview', '#camera-detail',
     '#camera-reference', '#camera-expand', '#photo-placeholder', '#camera-status', '#photo-evidence'],
+  ['scene-photo-content', '.photo-thumb', 'button#camera-resize', '#camera-size-controls',
+    ...['smaller', 'larger', 'reset'].map(id => `#camera-size-controls button#camera-size-${id}`)],
   ['scene-locator', 'g.locator-halo path.locator-brackets-under', 'g.locator-halo path.locator-leader-under',
     'path.locator-brackets', 'path.locator-leader', 'circle.locator-pin'],
   ['canvas-target', '.locator-mode', '.locator-name', '.locator-id', '.locator-outside'],
@@ -143,7 +146,7 @@ export function currentShell(doc, loc, currentEntry = true) {
     const parent = doc.getElementById(id);
     return parent && parts.every(selector => parent.querySelector(selector));
   })) return true;
-  const url = new URL(loc.href), key = 'scene_release', release = 'public13';
+  const url = new URL(loc.href), key = 'scene_release', release = 'public14';
   if (!url.searchParams.getAll(key).includes(release)) {
     // Mutating searchParams would re-encode the user's query or replace an older marker.
     url.search += `${url.search ? '&' : '?'}${key}=${release}`;
@@ -192,6 +195,7 @@ export function boot(entry) {
   const termsUrl = $('terms-link').getAttribute('href');
   const targetView=createSceneTargetView($('scene-locator'),$('canvas-target'),canvas);
   const photoInset = $('scene-photo');
+  const photoSize = createCameraInsetSize(photoInset, canvas, scheduleDraw, drawPhotoControlsNow);
   const markObstacles = [$('source-badge'), $('canvas-caveat'), $('canvas-density')];
   const transport = makeTransport(fetch);
   const state = {
@@ -200,7 +204,7 @@ export function boot(entry) {
     filter: 'attention', mode: 'pan', range: 'overview', camera: null, hits: [], faces: [],
     checkedScene: null, checkedProjection: null,
     pendingLink: window.location?.hash ?? '',
-    queueSerial: 0, requestSerial: 0, busy: true, redrawPending: false, pointers: new Map(), synthetic: false,
+    queueSerial: 0, requestSerial: 0, busy: true, redrawFrame: null, pointers: new Map(), synthetic: false,
     renderPlan: null, cameraManifest: null, cameraIndex: undefined, photoTarget: null, cameraUrl: null, cameraReadyRecord: null,
     projectionIndex: null, projectionError: null, projectionPending: null,
     projectionVisible: true, projectionSerial: 0, inlineReference: null,
@@ -888,14 +892,19 @@ export function boot(entry) {
   }
   function scheduleDraw() {
     syncZoomButtons();
-    if (state.redrawPending) return;
-    state.redrawPending = true;
-    requestAnimationFrame(() => { state.redrawPending = false; draw(); });
+    if (state.redrawFrame !== null) return;
+    state.redrawFrame = requestAnimationFrame(() => { state.redrawFrame = null; draw(); });
+  }
+  function drawPhotoControlsNow() {
+    if (state.redrawFrame !== null) cancelAnimationFrame(state.redrawFrame);
+    state.redrawFrame = null;
+    draw();
   }
   function draw() {
     const rect = canvas.getBoundingClientRect();
     const width = rect.width, height = rect.height;
     if (!width || !height || !ctx) return;
+    photoSize.fit(rect);
     if (overviewSize && state.session && (width !== overviewSize.width || height !== overviewSize.height))
       fitOverview(rect);
     const ratio = Math.min(devicePixelRatio || 1, 2);
@@ -956,22 +965,20 @@ export function boot(entry) {
       }
       ctx.stroke(); ctx.setLineDash([]);
     }
-    const relative=el=>{
-      const b=el.getBoundingClientRect();
-      return {left:b.left-rect.left,right:b.right-rect.left,top:b.top-rect.top,bottom:b.bottom-rect.top};
-    };
+    const localRect=b=>({left:b.left-rect.left,right:b.right-rect.left,top:b.top-rect.top,bottom:b.bottom-rect.top});
+    const relative=el=>localRect(el.getBoundingClientRect());
     const blocked=markObstacles.filter(el=>!el.hidden).map(relative);
     const box=bare?null:selectedBox;
     const target={box,frame:state.session.frame.timestamp_ns,corners:selectedCorners??[],width,height,blocked,
       editing:!!preview || (state.dirty && selectedDraft?.verdict==='correct')};
     const plan=targetView.paint(target), badge=$('canvas-target');
-    const label=badge.hidden?null:relative(badge), size=photoInset.getBoundingClientRect();
-    const corner=chooseInsetCorner(width,height,size.width,size.height,{target:plan?.bounds,anchor:plan?.anchor,
-      obstacles:label?[...blocked,label]:blocked});
-    if(photoInset.dataset.corner!==corner)photoInset.dataset.corner=corner;
-    const photo=relative(photoInset);blocked.push(photo);
-    // If even the best corner crowded the label, lay the name out around the photo, not through it.
-    if(plan && label && label.left<photo.right && photo.left<label.right && label.top<photo.bottom && photo.top<label.bottom)targetView.paint(target);
+    const label=badge.hidden?null:relative(badge);
+    const occupied=photoSize.dock(rect,(size,controls)=>chooseInsetCorner(width,height,size.width,size.height,
+      {target:plan?.bounds,anchor:plan?.anchor,obstacles:label?[...blocked,label]:blocked,controls,
+        preferred:controls?.corner}),plan?.anchor,label ? label.right-label.left : 0).map(localRect);
+    blocked.push(...occupied);
+    // The card and its pinned choices are separate obstacles; the gap is still usable by the name.
+    if(plan && label && occupied.some(r=>label.left<r.right && r.left<label.right && label.top<r.bottom && r.top<label.bottom))targetView.paint(target);
     if(markCandidates.length && !badge.hidden)blocked.push(relative(badge));
     $('crowded-marks').hidden = !paintReviewMarks(markLayer, markCandidates, width, height, blocked);
   }
@@ -1305,6 +1312,7 @@ export function boot(entry) {
     adjustZoom(Math.exp(Math.max(-20, Math.min(20, event.deltaY * .001))));
   }, { passive: false });
   canvas.addEventListener('pointerdown', event => {
+    if (photoSize.pinnedCorner) return; // A second finger during an inset drag is not a cloud pick.
     canvas.focus({ preventScroll: true });
     canvas.setPointerCapture(event.pointerId);
     state.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY, startX: event.clientX,
@@ -1376,8 +1384,12 @@ export function boot(entry) {
   });
   $('retry-focus').addEventListener('click',()=>{if(state.session)startEvidence(state.session);});
   const faceResize=new ResizeObserver(renderEvidence);for(const el of faceCanvases)faceResize.observe(el);
-  new ResizeObserver(renderPhotoThumb).observe(document.querySelector('.photo-thumb'));
-  new ResizeObserver(scheduleDraw).observe(photoInset);
-  new ResizeObserver(scheduleDraw).observe(canvas);
+  // Painting changes the caption/outline key and therefore the observed parent card. Do it
+  // outside ResizeObserver delivery so a real size change cannot feed back into that pass.
+  new ResizeObserver(() => requestAnimationFrame(renderPhotoThumb)).observe(photoInset.querySelector('.photo-thumb'));
+  const sizeChoices = photoInset.querySelector('#camera-size-controls');
+  window.addEventListener('resize', () => { if (!sizeChoices.hidden) drawPhotoControlsNow(); });
+  const dockResize = new ResizeObserver(scheduleDraw);
+  dockResize.observe(photoInset); dockResize.observe(canvas); dockResize.observe(sizeChoices);
   loadQueue();
 }
