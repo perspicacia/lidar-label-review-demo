@@ -10,7 +10,7 @@ test('one UI boots only with the selected transport, never implicit HTTP', async
 });
 test('workbench has relative Pages assets and explains the local-only verdict',async()=>{
   const html=await readFile(new URL('index.html',src),'utf8');
-  assert.match(html,/src="\.\/pages_entry\.mjs\?v=public1"/);
+  assert.match(html,/src="\.\/pages_entry\.mjs\?v=public2"/);
   assert.match(html,/href="\.\/style\.css\?v=public1"/);
   assert.match(html,/이 탭에만 저장 · 서버 전송 없음/);
 });

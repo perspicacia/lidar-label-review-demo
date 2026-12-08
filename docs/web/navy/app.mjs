@@ -7,7 +7,7 @@ import { validateProjectionIndex, segmentsForBox } from './camera_projection.mjs
 import { validateCategoryIndex, summarizeCategories } from './category_summary.mjs?v=2401';
 import { paintReviewMarks } from './review_mark_layer.mjs?v=2401';
 
-import { loadFocusFrame, cropFocusPoints } from './focus_cloud.mjs?v=2401';
+import { loadFocusFrame, cropFocusPoints } from './focus_cloud.mjs?v=public2';
 import { createFocusLayer, paintFaces, paintPhotoDetail } from './workstation_views.mjs?v=2401';
 
 export async function loadCameraIndex(fetcher, frames) {

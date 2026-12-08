@@ -16,10 +16,15 @@ async function readBounded(response, limit, exact, signal) {
     if (!response.ok || response.redirected) throw new Error('점군 자료 요청에 실패했습니다.');
     const header = response.headers.get('content-length');
     const declared = header === null ? null : Number(header);
+    // Fetch decodes gzip/br; Content-Length may still describe the wire bytes.
+    const coding = (response.headers.get('content-encoding') || 'identity').trim().toLowerCase();
+    const identity = coding === 'identity';
+    const wireLimit = identity ? limit : limit + 64 * 1024;
     if (header !== null && (!/^[0-9]+$/.test(header) || !Number.isSafeInteger(declared) ||
-        declared > limit || (exact && declared !== limit)))
+        declared > wireLimit || (identity && exact && declared !== limit)))
       throw new Error('점군 응답의 선언된 크기가 올바르지 않습니다.');
-    const expected = exact ? limit : declared;
+    // Keep the decoded cap and exact XYZ size independent of HTTP transfer encoding.
+    const expected = exact ? limit : (identity ? declared : null);
     const bytes = new Uint8Array(expected ?? limit);
     let length = 0;
     while (true) {
