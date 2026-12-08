@@ -1,4 +1,4 @@
-import { INK, sourceOutline } from './mira_render.mjs?v=2401';
+import { INK, sourceOutline } from './mira_render.mjs?v=public4';
 
 // Publisher length/width/height, in metres. Front presents −Y on the right, with +Z still up.
 const AXES = { top: [0,1,1], front: [1,2,-1], side: [0,2,1] };

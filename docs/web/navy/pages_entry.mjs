@@ -1,4 +1,4 @@
-import { boot } from './app.mjs?v=public3';
+import { boot } from './app.mjs?v=public4';
 import { makePagesFetch } from './pages_transport.mjs?v=public1';
 
 boot(makePagesFetch({

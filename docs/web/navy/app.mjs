@@ -1,14 +1,14 @@
 import { createSession, TRIAGE, CATEGORIES, visibleBoxes, nextBoxId, nextUnreviewed, savedReviewMarks, nextFrameIndex, draftFor, saveAndVerify, pointRenderPlan, rebaseVerifiedDraftBases, humanProposal, humanProposalSummary, humanDecisionStatus, excludedFrameIds, sourceBadgeText, pickBoxAt, cameraShortcut, zoomDistance, publisherClassLabel, displayTriageReason } from './triage_core.mjs?v=2401';
 import { boxCorners } from './core.mjs?v=2401';
-import { fitSourceCamera, sceneProjection, moveSceneCamera as moveCamera, focusNeighborhood, sampleProjection,
-  paintCropRows, paintSourceWire, INK, EDGES } from './mira_render.mjs?v=2401';
+import { fitSceneOverview, fitSourceCamera, sceneProjection, moveSceneCamera as moveCamera, focusNeighborhood, sampleProjection,
+  paintCropRows, paintSourceWire, INK, EDGES } from './mira_render.mjs?v=public4';
 import { validateCameraManifest, verifyCameraResponse, cameraStatus } from './camera_core.mjs?v=2401';
 import { validateProjectionIndex, segmentsForBox } from './camera_projection.mjs?v=2401';
 import { validateCategoryIndex, summarizeCategories } from './category_summary.mjs?v=2401';
 import { paintReviewMarks } from './review_mark_layer.mjs?v=2401';
 
 import { loadFocusFrame, cropFocusPoints } from './focus_cloud.mjs?v=public2';
-import { createFocusLayer, paintFaces, paintPhotoDetail } from './workstation_views.mjs?v=2401';
+import { createFocusLayer, paintFaces, paintPhotoDetail } from './workstation_views.mjs?v=public4';
 
 export async function loadCameraIndex(fetcher, frames) {
   const response = await fetcher('/web/cameras/selected.json?v=1', { cache: 'no-store' });
@@ -122,7 +122,14 @@ export function boot(fetch) {
   const showNote = bindDisclosure($('note-toggle'), $('note-fields'));
   const showWorklist = bindDisclosure($('worklist-toggle'), $('worklist-body'));
   $('open-worklist').addEventListener('click', () => showWorklist(true));
+  const openLinkedList = () => {
+    if (['#worklist', '#worklist-toggle'].includes(window.location.hash)) showWorklist(true);
+  };
+  openLinkedList();
+  window.addEventListener('hashchange', openLinkedList);
+  const quickColors = [...document.querySelectorAll('[data-quick-filter]')];
   const canvas = $('cloud');
+  let overviewSize = null; // Refit untouched overviews on resize; leave manual navigation alone.
   const ctx = canvas.getContext('2d');
   const markLayer = $('review-marks-layer');
   const termsUrl = $('terms-link').getAttribute('href');
@@ -154,6 +161,7 @@ export function boot(fetch) {
     if (state.busy || !state.session || !state.camera) return;
     const distance = zoomDistance(state.camera.distance, factor);
     if (distance === state.camera.distance) return;
+    overviewSize = null;
     state.camera.distance = distance;
     scheduleDraw();
   }
@@ -488,6 +496,7 @@ export function boot(fetch) {
   }
   const setBusy = busy => {
     state.busy = busy; syncZoomButtons();
+    for (const button of quickColors) button.disabled = busy || !state.session;
     $('decision-fields').disabled = busy || !state.session || !state.selectedId || Boolean(state.session.lockReason);
     $('frame-picker').disabled = busy || !state.frames.length;
     $('frame-prev').disabled = busy || !state.frames.length || state.frameIndex <= 0;
@@ -679,6 +688,15 @@ export function boot(fetch) {
     jump.title = state.nextUnseen ? '현재 목록 안에서 저장 없이 이동' : '이 목록에서 이동할 다른 미검수 상자가 없습니다.';
     $('frame-source').textContent = state.session ? (state.synthetic ? '합성 연습' : 'AV2 Sensor') : '';
     $('frame-box-count').textContent = state.session ? `현재 프레임 상자 ${state.session.scene.publisher_boxes.length}개` : '';
+    const counts = {red:0, orange:0, blue:0};
+    for (const box of state.session?.scene.publisher_boxes ?? []) {
+      const level = box.triage?.level;
+      if (Object.hasOwn(counts, level)) counts[level]++;
+    }
+    for (const el of document.querySelectorAll('[data-level-count]')) {
+      const text = state.session ? `${counts[el.dataset.levelCount]}개` : '—';
+      if (el.textContent !== text) el.textContent = text;
+    }
     $('list-count').textContent = state.session ? `필터 결과 ${list.length}개 · 미검수 ${unseen}` : '';
     $('list-empty').textContent = state.session ? '이 조건에 맞는 상자가 없습니다. 전체에서 다른 상자를 볼 수 있습니다.'
       : state.frameIssue ? '원본과 기록을 확인할 때까지 검수 목록과 저장을 잠급니다.' : '';
@@ -712,15 +730,21 @@ export function boot(fetch) {
     }
     renderInspector(); renderList();
     renderProjection();
-    if (state.selectedId) focusSelected(); else scheduleDraw();
+    // A color filter keeps the current overview; a close-up follows its active box.
+    if (state.range === 'focus' && state.selectedId) focusSelected();
+    else if (state.range === 'focus') overview();
+    else scheduleDraw();
   }
   function showFilter(filter) {
     state.filter = filter;
     for (const button of document.querySelectorAll('[data-filter]'))
       button.setAttribute('aria-pressed', String(button.dataset.filter === filter));
+    for (const button of quickColors)
+      button.setAttribute('aria-pressed', String(button.dataset.quickFilter === filter));
   }
   function focusSelected() {
     const box = selection(); if (!box) return;
+    overviewSize = null;
     setRange('focus');
     state.camera = fitSourceCamera(box);
     scheduleDraw();
@@ -732,21 +756,12 @@ export function boot(fetch) {
   function overview() {
     if (!state.session) return;
     setRange('overview');
-    const points = state.session.scene.points || [];
-    const xs = [], ys = [], zs = [];
-    for (let i = 0; i < points.length; i += Math.max(1, Math.ceil(points.length / 4000))) {
-      if (Array.isArray(points[i]) && points[i].length >= 3) {
-        xs.push(points[i][0]); ys.push(points[i][1]); zs.push(points[i][2]);
-      }
-    }
-    for (const box of state.session.scene.publisher_boxes) { xs.push(box.tx_m); ys.push(box.ty_m); zs.push(box.tz_m); }
-    if (!xs.length) return;
-    const limits = array => [Math.min(...array), Math.max(...array)];
-    const [xmin, xmax] = limits(xs), [ymin, ymax] = limits(ys), [zmin, zmax] = limits(zs);
-    const span = Math.max(xmax - xmin, ymax - ymin, (zmax - zmin) * 2, 15);
-    state.camera = { target: { x: (xmin + xmax) / 2, y: (ymin + ymax) / 2, z: (zmin + zmax) / 2 },
-      yaw: -2.25, elevation: .48, distance: span * 2.3 };
+    fitOverview(canvas.getBoundingClientRect());
     scheduleDraw();
+  }
+  function fitOverview({width, height}) {
+    overviewSize = {width, height};
+    state.camera = fitSceneOverview(state.session.scene, width, height);
   }
   function scheduleDraw() {
     syncZoomButtons();
@@ -758,6 +773,8 @@ export function boot(fetch) {
     const rect = canvas.getBoundingClientRect();
     const width = rect.width, height = rect.height;
     if (!width || !height || !ctx) return;
+    if (overviewSize && state.session && (width !== overviewSize.width || height !== overviewSize.height))
+      fitOverview(rect);
     const ratio = Math.min(devicePixelRatio || 1, 2);
     if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
       canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
@@ -825,7 +842,7 @@ export function boot(fetch) {
     resetCamera();
     state.savedMarks = new Map(); markLayer.replaceChildren(); $('crowded-marks').hidden = true;
     state.hits = []; state.faces = []; state.pointers.clear(); state.previousPinch = null;
-    state.renderPlan = null; state.camera = null; focusLayer.clear();
+    state.renderPlan = null; state.camera = null; overviewSize = null; focusLayer.clear();
     renderCategorySummary();
     $('canvas-empty').textContent = issue || '점군을 불러오는 중입니다…'; $('canvas-empty').hidden = false;
     $('source-badge').textContent = issue ? '출처 미확인' : '출처 확인 중';
@@ -996,6 +1013,12 @@ export function boot(fetch) {
   }
   document.querySelectorAll('[data-filter]').forEach(button =>
     button.addEventListener('click', () => setFilter(button.dataset.filter)));
+  for (const button of quickColors) button.addEventListener('click', () => {
+    if (state.busy || !state.session) return;
+    const level = button.dataset.quickFilter;
+    showWorklist(true);
+    setFilter(state.filter === level ? 'all' : level);
+  });
   document.querySelectorAll('[data-verdict]').forEach(button =>
     button.addEventListener('click', () => chooseVerdict(button.dataset.verdict)));
   $('undo-exclude').addEventListener('click', undoExclusion);
@@ -1107,6 +1130,7 @@ export function boot(fetch) {
     }
     if (!pointer.dragged) return;
     const rect = canvas.getBoundingClientRect();
+    overviewSize = null;
     state.camera = moveCamera(state.camera, dx, dy, rect.width, rect.height,
       event.shiftKey ? (state.mode === 'pan' ? 'orbit' : 'pan') : state.mode);
     scheduleDraw();
@@ -1140,6 +1164,7 @@ export function boot(fetch) {
     else if (command.kind === 'zoom') adjustZoom(command.factor);
     else if (command.kind === 'move') {
       const rect = canvas.getBoundingClientRect();
+      overviewSize = null;
       state.camera = moveCamera(state.camera, command.dx, command.dy, rect.width, rect.height,
         command.mode);
     }

@@ -61,6 +61,35 @@ export function sceneProjection(camera,w,h) {
   return projector(worldBasis(camera),focal,cx,cy);
 }
 
+export function fitSceneOverview(scene,w,h) {
+  if(!scene || !Number.isFinite(w) || !Number.isFinite(h) || w<=0 || h<=0)return null;
+  const camera={target:{x:0,y:0,z:0},yaw:-2.25,elevation:.48,distance:0};
+  const {basis:{right,up,forward},focal}=sceneProjection(camera,w,h);
+  const slopeX=.45*w/focal,slopeY=.45*h/focal; // Half-viewport at unit depth, less the 5% margins.
+  let loX=-Infinity,hiX=Infinity,loY=-Infinity,hiY=Infinity,near=Infinity,far=-Infinity;
+  function include(x,y,z) {
+    if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(z))return;
+    const u=dot(right,x,y,z),v=dot(up,x,y,z),d=dot(forward,x,y,z);
+    loX=Math.max(loX,u-slopeX*d);hiX=Math.min(hiX,u+slopeX*d);
+    loY=Math.max(loY,v-slopeY*d);hiY=Math.min(hiY,v+slopeY*d);
+    near=Math.min(near,d);far=Math.max(far,d);
+  }
+  for(const row of scene.points ?? [])include(row?.[0],row?.[1],row?.[2]);
+  for(const box of scene.publisher_boxes ?? []) {
+    if(box)for(const p of boxCorners(box,true))include(p.x,p.y,p.z);
+  }
+  if(near===Infinity)return null;
+  // Moving the eye back by b widens each allowed centre interval by b*slope on both ends.
+  const back=Math.max((loX-hiX)/(2*slopeX),(loY-hiY)/(2*slopeY),1-near);
+  const u=(loX+hiX)/2,v=(loY+hiY)/2,mid=(near+far)/2;
+  // Pivot at the scene's middle depth so subsequent orbit/zoom keeps a useful target.
+  for(const [i,key] of ['x','y','z'].entries())camera.target[key]=u*right[i]+v*up[i]+mid*forward[i];
+  // Keep boundary points inside even after the world-space eye is rounded and reprojected.
+  const roundoff=16*Number.EPSILON*Math.max(1,Math.abs(back),Math.abs(mid),Math.abs(u),Math.abs(v));
+  camera.distance=back+mid+roundoff;
+  return camera;
+}
+
 export function moveSceneCamera(camera,dx,dy,w,h,mode) {
   if(!camera.fit || mode==='orbit')return moveCamera(camera,dx,dy,w,h,mode);
   const {basis:{right,up},focal}=sceneProjection(camera,w,h),target={...camera.target};
@@ -117,14 +146,14 @@ export function paintSourceWire(ctx,box,corners,selected,region) {
   if(!selected && region && (!region.nearbyBox(box)||corners.some(p=>!p||p.depth<3)))return null;
   const hits=[],faces=[],id=box.track_uuid;
   ctx.strokeStyle=!selected&&region ? INK.neighbor : sourceOutline(box.triage?.level);
-  ctx.globalAlpha=selected||region ? 1 : .72;
-  ctx.lineWidth=selected ? 1.5 : region ? .8 : 1.2;
+  ctx.globalAlpha=1;
+  ctx.lineWidth=selected ? 1.5 : region ? .8 : 1.4;
   ctx.beginPath();
   for(const [i,j] of EDGES) {
     const a=corners[i],b=corners[j];if(!a||!b)continue;
     ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);hits.push({id,a,b,selected});
   }
-  ctx.stroke();ctx.globalAlpha=1;
+  ctx.stroke();
   if(!hits.length)return null;
   for(const indices of FACES) {
     const polygon=indices.map(i=>corners[i]);if(polygon.some(p=>!p))continue;
