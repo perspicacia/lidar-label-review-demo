@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#162c4e">
 <link rel="icon" type="image/svg+xml" href="./review-icon.svg">
   <title>LiDAR 3D Label Review Assistant</title>
-  <link rel="stylesheet" href="./style.css?v=public12">
-  <script type="module" src="./pages_entry.mjs?v=public12"></script>
+  <link rel="stylesheet" href="./style.css?v=public13">
+  <script type="module" src="./pages_entry.mjs?v=public13"></script>
 </head>
 <body>
   <a class="skip-link" href="#cloud">점군 화면으로 이동</a>
@@ -86,6 +86,51 @@
       </div>
       <button id="return-to-size" class="return-to-size" type="button" aria-controls="object-views" hidden>크기 수정으로 돌아가기</button>
     </section>
+    <section id="object-views" class="object-views" aria-labelledby="faces-heading">
+      <div class="face-display">
+        <div class="faces-head">
+          <h2 id="faces-heading">선택 상자 세 방향</h2>
+          <div class="face-edit-actions">
+            <button id="face-edit-start" type="button" aria-controls="face-size-controls" aria-expanded="false" disabled>크기 수정</button>
+            <button id="face-locate" type="button" aria-controls="cloud" hidden>장면에서 위치 보기</button>
+            <button id="face-edit-cancel" type="button" aria-keyshortcuts="Escape" title="크기 수정 취소 (Esc)" hidden>취소</button>
+            <button id="face-edit-apply" type="button" aria-describedby="face-size-hint" hidden disabled>적용</button>
+          </div>
+        </div>
+        <div class="face-strip">
+          <figure><figcaption>위 <small>길이 × 너비</small></figcaption><canvas data-face="top" role="img" tabindex="-1" aria-label="같은 실측 점을 위에서 본 모습"></canvas></figure>
+          <figure><figcaption>앞 <small>너비 × 높이</small></figcaption><canvas data-face="front" role="img" tabindex="-1" aria-label="같은 실측 점을 상자 앞에서 본 모습, 카메라 사진 아님"></canvas></figure>
+          <figure><figcaption>옆 <small>길이 × 높이</small></figcaption><canvas data-face="side" role="img" tabindex="-1" aria-label="같은 실측 점을 옆에서 본 모습"></canvas></figure>
+        </div>
+      </div>
+      <div class="face-details">
+        <div class="face-readout"><p id="focus-evidence" role="status">원본 점 확인 중</p><button type="button" id="retry-focus" hidden>원본 점 다시 보기</button></div>
+        <div id="face-size-legend" class="face-size-legend" hidden>
+          <span>길이 × 너비 × 높이 (m)</span>
+          <p><i class="face-line" aria-hidden="true"></i><span class="visually-hidden">실선:</span><strong>원본 상자</strong> <span id="face-source-size"></span></p>
+          <p id="face-human-row" hidden><i class="face-line face-line-human" aria-hidden="true"></i><span class="visually-hidden">점선:</span><strong id="face-human-label">내 수정안</strong> <span id="face-human-size"></span> <span id="face-save-state"></span><button id="face-save-retry" type="button" hidden>저장 문제 확인</button></p>
+        </div>
+        <p id="face-size-hint" class="face-size-hint" hidden></p>
+        <div id="face-size-controls" class="face-size-controls" role="group" aria-label="내 수정안 크기 · 0.1미터씩 조절" aria-describedby="face-size-hint" hidden>
+          <div class="face-size-stepper">
+            <span>길이 <strong data-size-value="length">—</strong> m</span>
+            <button type="button" data-size-axis="length" data-size-step="-1" aria-label="길이 0.1미터 줄이기">−</button>
+            <button type="button" data-size-axis="length" data-size-step="1" aria-label="길이 0.1미터 늘리기">+</button>
+          </div>
+          <div class="face-size-stepper">
+            <span>너비 <strong data-size-value="width">—</strong> m</span>
+            <button type="button" data-size-axis="width" data-size-step="-1" aria-label="너비 0.1미터 줄이기">−</button>
+            <button type="button" data-size-axis="width" data-size-step="1" aria-label="너비 0.1미터 늘리기">+</button>
+          </div>
+          <div class="face-size-stepper">
+            <span>높이 <strong data-size-value="height">—</strong> m</span>
+            <button type="button" data-size-axis="height" data-size-step="-1" aria-label="높이 0.1미터 줄이기">−</button>
+            <button type="button" data-size-axis="height" data-size-step="1" aria-label="높이 0.1미터 늘리기">+</button>
+          </div>
+        </div>
+        <span id="face-size-announcement" class="visually-hidden" role="status"></span>
+      </div>
+    </section>
     <section id="inspector" class="inspector" aria-labelledby="selected-heading">
       <div class="object-header">
         <p class="eyebrow">선택 상자 · 원본 라벨</p>
@@ -136,47 +181,6 @@
         <button id="retry-save" type="button">다시 시도</button>
         <button id="open-saved-review" type="button" hidden>저장된 기록 열기</button>
       </div>
-    </section>
-    <section id="object-views" class="object-views" aria-labelledby="faces-heading">
-      <div class="faces-head">
-        <h2 id="faces-heading">선택 상자 세 방향</h2>
-        <div class="face-readout"><p id="focus-evidence" role="status">원본 점 확인 중</p><button type="button" id="retry-focus" hidden>원본 점 다시 보기</button></div>
-        <div class="face-edit-actions">
-          <button id="face-edit-start" type="button" aria-controls="face-size-controls" aria-expanded="false" disabled>크기 수정</button>
-          <button id="face-locate" type="button" aria-controls="cloud" hidden>장면에서 위치 보기</button>
-          <button id="face-edit-cancel" type="button" aria-keyshortcuts="Escape" title="크기 수정 취소 (Esc)" hidden>취소</button>
-          <button id="face-edit-apply" type="button" aria-describedby="face-size-hint" hidden disabled>적용</button>
-        </div>
-      </div>
-      <div class="face-strip">
-        <figure><figcaption>위 <small>길이 × 너비</small></figcaption><canvas data-face="top" role="img" tabindex="-1" aria-label="같은 실측 점을 위에서 본 모습"></canvas></figure>
-        <figure><figcaption>앞 <small>너비 × 높이</small></figcaption><canvas data-face="front" role="img" tabindex="-1" aria-label="같은 실측 점을 상자 앞에서 본 모습, 카메라 사진 아님"></canvas></figure>
-        <figure><figcaption>옆 <small>길이 × 높이</small></figcaption><canvas data-face="side" role="img" tabindex="-1" aria-label="같은 실측 점을 옆에서 본 모습"></canvas></figure>
-      </div>
-      <div id="face-size-legend" class="face-size-legend" hidden>
-        <span>길이 × 너비 × 높이 (m)</span>
-        <p><i class="face-line" aria-hidden="true"></i><span class="visually-hidden">실선:</span><strong>원본 상자</strong> <span id="face-source-size"></span></p>
-        <p id="face-human-row" hidden><i class="face-line face-line-human" aria-hidden="true"></i><span class="visually-hidden">점선:</span><strong id="face-human-label">내 수정안</strong> <span id="face-human-size"></span> <span id="face-save-state"></span><button id="face-save-retry" type="button" hidden>저장 문제 확인</button></p>
-      </div>
-      <p id="face-size-hint" class="face-size-hint" hidden></p>
-      <div id="face-size-controls" class="face-size-controls" role="group" aria-label="내 수정안 크기 · 0.1미터씩 조절" aria-describedby="face-size-hint" hidden>
-        <div class="face-size-stepper">
-          <span>길이 <strong data-size-value="length">—</strong> m</span>
-          <button type="button" data-size-axis="length" data-size-step="-1" aria-label="길이 0.1미터 줄이기">−</button>
-          <button type="button" data-size-axis="length" data-size-step="1" aria-label="길이 0.1미터 늘리기">+</button>
-        </div>
-        <div class="face-size-stepper">
-          <span>너비 <strong data-size-value="width">—</strong> m</span>
-          <button type="button" data-size-axis="width" data-size-step="-1" aria-label="너비 0.1미터 줄이기">−</button>
-          <button type="button" data-size-axis="width" data-size-step="1" aria-label="너비 0.1미터 늘리기">+</button>
-        </div>
-        <div class="face-size-stepper">
-          <span>높이 <strong data-size-value="height">—</strong> m</span>
-          <button type="button" data-size-axis="height" data-size-step="-1" aria-label="높이 0.1미터 줄이기">−</button>
-          <button type="button" data-size-axis="height" data-size-step="1" aria-label="높이 0.1미터 늘리기">+</button>
-        </div>
-      </div>
-      <span id="face-size-announcement" class="visually-hidden" role="status"></span>
     </section>
     <section id="worklist" class="worklist" aria-labelledby="worklist-heading">
       <div id="queue-bar" class="queue-bar">

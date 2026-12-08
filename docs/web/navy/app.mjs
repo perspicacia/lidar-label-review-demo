@@ -1,18 +1,18 @@
-import { createSession, TRIAGE, CATEGORIES, visibleBoxes, nextBoxId, nextUnreviewed, savedReviewMarks, nextFrameIndex, draftFor, pointRenderPlan, rebaseVerifiedDraftBases, humanProposal, humanProposalSummary, humanDecisionStatus, excludedFrameIds, sourceBadgeText, pickBoxAt, cameraShortcut, zoomDistance, publisherClassLabel, displayTriageReason } from './triage_core.mjs?v=public12';
-import {createReviewAutosaver, resumeFrameIndex} from './review_autosave.mjs?v=public12';
+import { createSession, TRIAGE, CATEGORIES, visibleBoxes, nextBoxId, nextUnreviewed, savedReviewMarks, nextFrameIndex, draftFor, pointRenderPlan, rebaseVerifiedDraftBases, humanProposal, humanProposalSummary, humanDecisionStatus, excludedFrameIds, sourceBadgeText, pickBoxAt, cameraShortcut, zoomDistance, publisherClassLabel, displayTriageReason } from './triage_core.mjs?v=public13';
+import {createReviewAutosaver, resumeFrameIndex} from './review_autosave.mjs?v=public13';
 import { boxCorners } from './core.mjs?v=2401';
 import { fitSceneOverview, fitSourceCamera, sceneProjection, moveSceneCamera as moveCamera, focusNeighborhood, sampleProjection,
-  paintCropRows, paintSourceWire, INK, EDGES } from './mira_render.mjs?v=public12';
+  paintCropRows, paintSourceWire, INK, EDGES } from './mira_render.mjs?v=public13';
 import { validateCameraManifest, verifyCameraResponse, cameraStatus } from './camera_core.mjs?v=2401';
 import { validateProjectionIndex, segmentsForBox } from './camera_projection.mjs?v=2401';
-import { validateCategoryIndex, summarizeCategories } from './category_summary.mjs?v=public12';
+import { validateCategoryIndex, summarizeCategories } from './category_summary.mjs?v=public13';
 import { paintReviewMarks } from './review_mark_layer.mjs?v=2401';
-import {createSceneTargetView} from './scene_target_view.mjs?v=public12';
-import {chooseInsetCorner} from './camera_inset_layout.mjs?v=public12';
+import {createSceneTargetView} from './scene_target_view.mjs?v=public13';
+import {chooseInsetCorner} from './camera_inset_layout.mjs?v=public13';
 
 import { loadFocusFrame, cropFocusPoints } from './focus_cloud.mjs?v=public2';
-import {createFaceResizeEditor} from './face_resize.mjs?v=public12';
-import { createFocusLayer, paintPhotoDetail } from './workstation_views.mjs?v=public12';
+import {createFaceResizeEditor} from './face_resize.mjs?v=public13';
+import { createFocusLayer, paintPhotoDetail } from './workstation_views.mjs?v=public13';
 
 export async function loadCameraIndex(fetcher, frames) {
   const response = await fetcher('/web/cameras/selected.json?v=1', { cache: 'no-store' });
@@ -131,7 +131,7 @@ const shellParts = [
     'path.locator-brackets', 'path.locator-leader', 'circle.locator-pin'],
   ['canvas-target', '.locator-mode', '.locator-name', '.locator-id', '.locator-outside'],
   ['save-recovery', '#retry-save', '#open-saved-review'],
-  ['object-views', '#face-edit-start', '#face-edit-apply', '#face-edit-cancel', '#face-locate', '#face-size-controls',
+  ['object-views', '.face-display .face-strip', '.face-details #focus-evidence', '#face-edit-start', '#face-edit-apply', '#face-edit-cancel', '#face-locate', '#face-size-controls',
     '#face-size-legend', '#face-human-row', '#face-source-size', '#face-human-size', '#face-human-label',
     '#face-size-hint', '#face-size-announcement', '#face-save-state', '#face-save-retry',
     ...['top', 'front', 'side'].map(face => `canvas[data-face="${face}"]`)],
@@ -143,7 +143,7 @@ export function currentShell(doc, loc, currentEntry = true) {
     const parent = doc.getElementById(id);
     return parent && parts.every(selector => parent.querySelector(selector));
   })) return true;
-  const url = new URL(loc.href), key = 'scene_release', release = 'public12';
+  const url = new URL(loc.href), key = 'scene_release', release = 'public13';
   if (!url.searchParams.getAll(key).includes(release)) {
     // Mutating searchParams would re-encode the user's query or replace an older marker.
     url.search += `${url.search ? '&' : '?'}${key}=${release}`;
@@ -1212,7 +1212,18 @@ export function boot(entry) {
       selectBox(next,true,false);$('selected-heading').focus();});
   });
   $('box-list').addEventListener('click', event => {
-    const button = event.target.closest('[data-id]'); if (button) void leave(()=>selectBox(button.dataset.id,true,event.detail!==0));
+    const id = event.target.closest('button[data-id]')?.dataset.id;
+    if (!id) return;
+    const keyboard = event.detail === 0;
+    void leave(() => {
+      selectBox(id);
+      // Activating an item returns to its evidence, but tabbing/arrows in the list do not.
+      // Never leave keyboard focus on a row that has just scrolled out of sight.
+      if (keyboard && state.selectedId === id) {
+        if (excludedIds().has(id)) $('selected-heading').focus();
+        else canvas.focus({preventScroll:true});
+      }
+    });
   });
   $('review-note').addEventListener('input', event => {
     if (!state.draft || state.busy || state.session?.lockReason) return;

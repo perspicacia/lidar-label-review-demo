@@ -21,7 +21,9 @@ export async function measureWorkspace(page, url, spec) {
     const rect = selector => {const {left,top,right,bottom,width,height}=el(selector).getBoundingClientRect();return {left,top,right,bottom,width,height};};
     const cloud=el('#cloud');
     return {view:[innerWidth,innerHeight],cloud:rect('#cloud'), inspector:rect('#inspector'), photo:rect('.photo-thumb'),
-      heading:rect('#selected-heading'), save:rect('#save-next'), toolbar:rect('#view-toolbar'), firstColor:rect('[data-quick-filter=red]'),
+      heading:rect('#selected-heading'), target:rect('#canvas-target'), targetText:el('#canvas-target').innerText,
+      sideViews:rect('#object-views'), plots:[...document.querySelectorAll('.face-strip figure')].map(e=>{const {top,bottom}=e.getBoundingClientRect();return {top,bottom};}),
+      save:rect('#save-next'), toolbar:rect('#view-toolbar'), firstColor:rect('[data-quick-filter=red]'),
       track:el('#object-views').dataset.box, frame:el('#frame-picker').selectedIndex, inside:el('#object-views').dataset.inside,
       overview:el('#show-overview').getAttribute('aria-pressed'), focus:el('#focus-selected').getAttribute('aria-pressed'), fullscreen:!!document.fullscreenElement,
       backingMatches:cloud.width===Math.round(rect('#cloud').width*Math.min(devicePixelRatio,2)) && cloud.height===Math.round(rect('#cloud').height*Math.min(devicePixelRatio,2)),
@@ -34,10 +36,13 @@ export function expectWideWorkspace(m, spec) {
   need(m.view[0]===spec.width && m.view[1]===spec.height,'unexpected viewport');
   need(c.width>=spec.minW && c.height>=spec.minH,'point canvas is too small');
   need(!m.overflow && !m.fullscreen && m.overview==='true' && m.focus==='false' && m.backingMatches,'whole-scene, bounds or canvas backing changed');
-  if(spec.side) need(i.width>=280 && Math.abs(i.left-c.right)<=2 && Math.abs(i.top-m.toolbar.top)<=2,'keep a usable adjacent inspector');
-  else need(i.top>=c.bottom-1 && Math.abs(i.left-c.left)<=2,'place inspector under the wide canvas');
+  if(spec.side){
+    const f=m.sideViews;
+    need(i.width>=280 && Math.abs(i.left-c.right)<=2 && Math.abs(f.left-i.left)<=2 && Math.abs(f.top-m.toolbar.top)<=2 && Math.abs(i.top-f.bottom)<=2,'keep both evidence and verdict in the adjacent rail');
+  }else need(i.top>=c.bottom-1 && Math.abs(i.left-c.left)<=2,'place inspector under the wide canvas');
   if(spec.height>=550) need(c.bottom<=spec.height+1,'canvas must fit the first screen');
-  if(!spec.side && spec.width<=490) need(m.heading.top<spec.height,'selected object must still begin on the first screen');
+  need(m.plots.length===3 && m.plots.every(r=>r.top>=0 && r.bottom<=spec.height+1),'show all three labeled drawings before scrolling');
+  if(!spec.side && spec.width<=490) need(m.target.height>0 && m.target.top>=0 && m.target.bottom<=spec.height && m.targetText.includes(m.track.slice(0,8)),'the selected source must be identified on the visible cloud');
   need(m.firstColor.top>=0 && m.firstColor.bottom<=spec.height && m.firstColor.height>=44,'first color control must be visible and touch-sized');
   // The verdict form follows the evidence on a phone; it need not fit above the fold.
   need(m.save.width>=44 && m.save.height>=44,'save button must retain its touch target');
