@@ -60,6 +60,27 @@ export function assertShortcutLayout(s) {
   assert.deepEqual([s.writes,s.net,s.errors],[[],[],[]]);
 }
 
+// Replay the native close-event ordering observed after Escape then a quick Tab.
+// close() restores focus immediately, but its close event arrives in a later task.
+export async function checkGuideFocusAfterClose(page) {
+  await page.focus('#guide-open');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.getElementById('guide-dialog').open);
+  const state = await page.evaluate(async () => {
+    const guide = document.getElementById('guide-dialog');
+    const closed = new Promise(resolve => guide.addEventListener('close', resolve, {once:true}));
+    guide.close();
+    const restored = document.activeElement.id;
+    document.getElementById('worklist-toggle').focus({preventScroll:true});
+    await closed;
+    return {restored, after:document.activeElement.id, guard:[locQA.writes,locQA.netWrites,locQA.errors]};
+  });
+  assert.equal(state.restored, 'guide-open');
+  assert.equal(state.after, 'worklist-toggle', 'a late close event must not take focus back from the list');
+  assert.deepEqual(state.guard, [[],[],[]]);
+  return state;
+}
+
 async function tapVisible(page, id) {
   const point = await page.evaluate(async id => {
     const button = document.getElementById(id);

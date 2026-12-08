@@ -17,6 +17,22 @@ for(const path of ['index.html','web/navy/index.html']){
   assert.ok(!nav.includes('frame-picker'));
  });
 }
+test('closing the guide returns to its opener without stealing the next Tab',async()=>{
+ const {wireGuideDialog}=await import('../docs/web/navy/app.mjs');
+ // A pointer need not focus its button. A native modal remembers focus at open,
+ // restores it at close(), then dispatches its close event in a later task.
+ const opener=new EventTarget(), closer=new EventTarget(), modal=new EventTarget();
+ let active='open-worklist', previous;
+ opener.focus=()=>{active='guide-open';};
+ modal.showModal=()=>{previous=active;active='guide-close';modal.open=true;};
+ modal.close=()=>{modal.open=false;active=previous;};
+ wireGuideDialog(opener,closer,modal);
+ opener.dispatchEvent(new Event('click')); assert.equal(active,'guide-close');
+ closer.dispatchEvent(new Event('click')); const restored=active;
+ active='worklist-toggle'; modal.dispatchEvent(new Event('close'));
+ assert.deepEqual([restored,active],['guide-open','worklist-toggle']);
+});
+
 test('the project URL itself opens the operable workspace without presentation links',async()=>{
  const html=await text('index.html');
  for(const id of ['cloud','frame-picker','verdict-hold','save-next','worklist-toggle','object-views'])assert.ok(html.includes(`id="${id}"`),`missing workbench control: ${id}`);
