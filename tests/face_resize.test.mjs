@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {paintFaces} from '../docs/web/navy/workstation_views.mjs?v=public8';
-import {cropFocusPoints,loadFocusFrame} from '../docs/web/navy/focus_cloud.mjs?v=public8';
-import {INK, sourceOutline} from '../docs/web/navy/mira_render.mjs?v=public8';
-import {createFaceResizeEditor} from '../docs/web/navy/face_resize.mjs?v=public8';
+import {paintFaces} from '../docs/web/navy/workstation_views.mjs?v=public11';
+import {cropFocusPoints,loadFocusFrame} from '../docs/web/navy/focus_cloud.mjs?v=public11';
+import {INK, sourceOutline} from '../docs/web/navy/mira_render.mjs?v=public11';
+import {createFaceResizeEditor} from '../docs/web/navy/face_resize.mjs?v=public11';
 
 const docs = new URL('../docs/', import.meta.url);
 const faceSection = html => html.match(/<section id="object-views"[\s\S]*?<\/section>/)?.[0];
@@ -78,7 +78,7 @@ test('a human rectangle overlays the same original rows and source outline in al
   }
 });
 
-async function fixture(overrides={},asCollection=cs=>cs) {
+async function fixture(overrides={},asCollection=cs=>cs,onPreviewChange=undefined) {
 
   const section=faceSection(await readFile(new URL('index.html',docs),'utf8')), root=new Control(), ids=new Map();
   // Parse controls from the real shared markup, not a hand-built list of IDs.
@@ -90,12 +90,24 @@ async function fixture(overrides={},asCollection=cs=>cs) {
   }
   root.querySelector=sel=>{const el=ids.get(sel.slice(1));assert.ok(el,`missing ${sel}`);return el;};
   root.querySelectorAll=sel=>({ '[data-size-step]':controls.filter(e=>e.dataset.sizeStep), '[data-size-value]':controls.filter(e=>e.dataset.sizeValue) })[sel];
-  const cs=canvases(), applied=[], editor=createFaceResizeEditor({root,canvases:asCollection(cs),onApply:(...args)=>applied.push(args)});
+  const cs=canvases(), applied=[], editor=createFaceResizeEditor({root,canvases:asCollection(cs),onPreviewChange,onApply:(...args)=>applied.push(args)});
   const model={key:'frame-1/car-A',source,draft:originalDraft(),crop:makeCrop(),excluded:false,locked:false,...overrides};
   const step=(axis,n)=>controls.find(el=>el.dataset.sizeAxis===axis&&el.dataset.sizeStep===String(n));
   const $=id=>ids.get(id);editor.sync(model);
   return {root,$,step,cs,editor,applied,model};
 }
+
+test('the scene receives frame-bound transient dimensions, never a verdict, and drops them on cancel or target switch',async()=>{
+  const seen=[],{$,editor,step,model,applied}=await fixture({},cs=>cs,p=>seen.push(p));
+  $('face-edit-start').send('click');
+  assert.deepEqual(seen,[{key:model.key,size:[4,2,1.5]}]);
+  step('length',1).send('click'); editor.sync(model);
+  assert.deepEqual(seen[1],{key:model.key,size:[4.1,2,1.5]});assert.equal(seen.length,2);
+  assert.deepEqual(model.draft.size,[4,2,1.5]);assert.deepEqual(applied,[]);
+  $('face-edit-cancel').send('click');assert.equal(seen.at(-1),null);
+  $('face-edit-start').send('click');editor.sync({...model,key:'next-frame/car-A'});
+  assert.equal(seen.at(-1),null);assert.deepEqual(applied,[]);
+});
 
 test('editing and ± change only the local preview; Apply emits one frame-scoped size and readback keeps its dashed outline',async()=>{
   const {root,$,step,cs,editor,applied,model}=await fixture();

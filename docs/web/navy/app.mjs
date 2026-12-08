@@ -1,16 +1,17 @@
-import { createSession, TRIAGE, CATEGORIES, visibleBoxes, nextBoxId, nextUnreviewed, savedReviewMarks, nextFrameIndex, draftFor, pointRenderPlan, rebaseVerifiedDraftBases, humanProposal, humanProposalSummary, humanDecisionStatus, excludedFrameIds, sourceBadgeText, pickBoxAt, cameraShortcut, zoomDistance, publisherClassLabel, displayTriageReason } from './triage_core.mjs?v=public8';
-import {createReviewAutosaver, resumeFrameIndex} from './review_autosave.mjs?v=public8';
+import { createSession, TRIAGE, CATEGORIES, visibleBoxes, nextBoxId, nextUnreviewed, savedReviewMarks, nextFrameIndex, draftFor, pointRenderPlan, rebaseVerifiedDraftBases, humanProposal, humanProposalSummary, humanDecisionStatus, excludedFrameIds, sourceBadgeText, pickBoxAt, cameraShortcut, zoomDistance, publisherClassLabel, displayTriageReason } from './triage_core.mjs?v=public11';
+import {createReviewAutosaver, resumeFrameIndex} from './review_autosave.mjs?v=public11';
 import { boxCorners } from './core.mjs?v=2401';
 import { fitSceneOverview, fitSourceCamera, sceneProjection, moveSceneCamera as moveCamera, focusNeighborhood, sampleProjection,
-  paintCropRows, paintSourceWire, INK, EDGES } from './mira_render.mjs?v=public8';
+  paintCropRows, paintSourceWire, INK, EDGES } from './mira_render.mjs?v=public11';
 import { validateCameraManifest, verifyCameraResponse, cameraStatus } from './camera_core.mjs?v=2401';
 import { validateProjectionIndex, segmentsForBox } from './camera_projection.mjs?v=2401';
-import { validateCategoryIndex, summarizeCategories } from './category_summary.mjs?v=public8';
+import { validateCategoryIndex, summarizeCategories } from './category_summary.mjs?v=public11';
 import { paintReviewMarks } from './review_mark_layer.mjs?v=2401';
+import {createSceneTargetView} from './scene_target_view.mjs?v=public11';
 
 import { loadFocusFrame, cropFocusPoints } from './focus_cloud.mjs?v=public2';
-import {createFaceResizeEditor} from './face_resize.mjs?v=public8';
-import { createFocusLayer, paintPhotoDetail } from './workstation_views.mjs?v=public8';
+import {createFaceResizeEditor} from './face_resize.mjs?v=public11';
+import { createFocusLayer, paintPhotoDetail } from './workstation_views.mjs?v=public11';
 
 export async function loadCameraIndex(fetcher, frames) {
   const response = await fetcher('/web/cameras/selected.json?v=1', { cache: 'no-store' });
@@ -118,8 +119,42 @@ export function presentReviewInputs(draft, showNote, advanced) {
   if (advanced.hidden) advanced.open = false;
 }
 
-// Inject the browser-tab or loopback transport explicitly at the entry point.
-export function boot(fetch) {
+// The cached public4 entry can import this module directly. Check what the editor actually
+// binds or paints, not just the presence of the outer SVG group.
+const shellParts = [
+  ['cloud'], ['review-mark-key'], ['return-to-size'],
+  ['scene-locator', 'g.locator-halo path.locator-brackets-under', 'g.locator-halo path.locator-leader-under',
+    'path.locator-brackets', 'path.locator-leader', 'circle.locator-pin'],
+  ['canvas-target', '.locator-mode', '.locator-name', '.locator-id', '.locator-outside'],
+  ['save-recovery', '#retry-save', '#open-saved-review'],
+  ['object-views', '#face-edit-start', '#face-edit-apply', '#face-edit-cancel', '#face-locate', '#face-size-controls',
+    '#face-size-legend', '#face-human-row', '#face-source-size', '#face-human-size', '#face-human-label',
+    '#face-size-hint', '#face-size-announcement', '#face-save-state', '#face-save-retry',
+    ...['top', 'front', 'side'].map(face => `canvas[data-face="${face}"]`)],
+  ['face-size-controls', ...['length', 'width', 'height'].flatMap(axis => [`[data-size-value="${axis}"]`,
+    ...['-1', '1'].map(step => `button[data-size-axis="${axis}"][data-size-step="${step}"]`)])],
+];
+export function currentShell(doc, loc, currentEntry = true) {
+  if (currentEntry && shellParts.every(([id, ...parts]) => {
+    const parent = doc.getElementById(id);
+    return parent && parts.every(selector => parent.querySelector(selector));
+  })) return true;
+  const url = new URL(loc.href), key = 'scene_release', release = 'public11';
+  if (!url.searchParams.getAll(key).includes(release)) {
+    // Mutating searchParams would re-encode the user's query or replace an older marker.
+    url.search += `${url.search ? '&' : '?'}${key}=${release}`;
+    loc.replace(url.href);
+  } else {
+    const message = doc.getElementById('canvas-empty');
+    if (message) message.textContent = '이전 화면이 열렸어요. 새로고침해 주세요.';
+  }
+  return false;
+}
+
+export function boot(entry) {
+  // A bare fetch from a cached entry can be tab-only. The current entry defers construction.
+  if (!currentShell(document, location, typeof entry?.openTransport === 'function')) return;
+  const fetch = entry.openTransport();
   if (typeof fetch !== 'function') throw new TypeError('검수 자료 연결이 필요합니다.');
   const $ = id => document.getElementById(id);
   const showNote = bindDisclosure($('note-toggle'), $('note-fields'));
@@ -151,7 +186,8 @@ export function boot(fetch) {
   const ctx = canvas.getContext('2d');
   const markLayer = $('review-marks-layer');
   const termsUrl = $('terms-link').getAttribute('href');
-  const markObstacles = [$('canvas-target'), $('source-badge'), $('canvas-caveat'), $('canvas-density')];
+  const targetView=createSceneTargetView($('scene-locator'),$('canvas-target'),canvas);
+  const markObstacles = [$('source-badge'), $('canvas-caveat'), $('canvas-density')];
   const transport = makeTransport(fetch);
   const state = {
     frames: [], frameIndex: 0, frameIssue: '', session: null, selectedId: null, draft: null, savedMarks: new Map(), nextUnseen: null,
@@ -191,7 +227,13 @@ export function boot(fetch) {
   const excludedIds = () => excludedFrameIds(state.session?.review, state.localDrafts);
   const filtered = () => state.session ? visibleBoxes(state.session.scene.publisher_boxes, state.filter) : [];
   const faceCanvases = [...document.querySelectorAll('[data-face]')];
-  const faceEditor=createFaceResizeEditor({root:$('object-views'),canvases:faceCanvases,onApply:applyFaceSize});
+  let facePreview=null;
+  const faceEditor=createFaceResizeEditor({root:$('object-views'),canvases:faceCanvases,onApply:applyFaceSize,
+    onPreviewChange(preview){
+      facePreview=preview;
+      $('face-locate').hidden=$('return-to-size').hidden=!preview;
+      scheduleDraw();
+    }});
   const shortId = box => box ? '#' + box.track_uuid.slice(0,8) : '';
   const focusLayer = createFocusLayer((frame, scene, signal) => loadFocusFrame(fetch,frame,scene,signal),
     cropFocusPoints, () => { renderEvidence(); scheduleDraw(); });
@@ -654,10 +696,7 @@ export function boot(fetch) {
     card.hidden = !proposal;
     const old=state.session?.review.legacy_tab_only_ids?.includes(box?.track_uuid);
     card.textContent = proposal ? humanProposalSummary(box,state.draft,state.dirty).replace(/^저장된/,old?'이전':'저장된') : '';
-    $('canvas-target').hidden = !box || state.draft?.verdict === 'exclude';
-    $('canvas-target').textContent = box ? `${box.name_ko || box.category} · ${shortId(box)}` +
-      (proposal?.drawable ? ' · 점선: 내 수정안' : '') : '';
-    $('canvas-target').dataset.level = box?.triage?.level || '';
+    if(!box || state.draft?.verdict==='exclude')targetView.clear();
   }
   function renderInspector() {
     const box = selection();
@@ -775,20 +814,20 @@ export function boot(fetch) {
       : state.frames.length ? `${state.frameIndex + 1}/${state.frames.length} · ${state.frameIssue || '불러오는 중'}` : '';
     if ($('progress').textContent !== progress) $('progress').textContent = progress;
   }
-  function selectBox(id, focus = true, revealOnMobile = true) {
+  function selectBox(id, follow = true, revealOnMobile = true) {
     if (state.busy || !state.session || !state.session.scene.publisher_boxes.some(box => box.track_uuid === id)) return;
     storeDraft(); state.selectedId = id;
     renderInspector(); renderList(); setStatus(state.session.lockReason || '', Boolean(state.session.lockReason));
     renderProjection();
-    if (focus) focusSelected(); else scheduleDraw();
+    if (follow && state.range==='focus') focusSelected(); else scheduleDraw();
     // When the inspector is below the cloud, reveal the evidence rather than the masthead.
     if (matchMedia('(max-width: 899px)').matches) {
-      if (focus && revealOnMobile) $(excludedIds().has(id) ? 'inspector' : 'view-area').scrollIntoView({ block: 'start' });
+      if (follow && revealOnMobile) $(excludedIds().has(id) ? 'inspector' : 'view-area').scrollIntoView({ block: 'start' });
     } else {
       const root=$('box-list'), row=root.querySelector('[aria-current="true"]');
       if(row){const r=row.getBoundingClientRect(), b=root.getBoundingClientRect();
         if(r.top<b.top)root.scrollTop+=r.top-b.top;else if(r.bottom>b.bottom)root.scrollTop+=r.bottom-b.bottom;}
-      if(focus && revealOnMobile && $('view-area').getBoundingClientRect().top<0) window.scrollTo({top:0,behavior:'instant'});
+      if(follow && revealOnMobile && $('view-area').getBoundingClientRect().top<0) window.scrollTo({top:0,behavior:'instant'});
     }
   }
   function setFilter(filter) {
@@ -875,10 +914,12 @@ export function boot(fetch) {
     paintCropRows(ctx,view,width,height,crop,false,bare);
     const all = state.session.scene.publisher_boxes.filter(box => !hidden.has(box.track_uuid));
     const markCandidates = [];
+    let selectedCorners=null;
     const drawSourceBox = box => {
       const selected = box.track_uuid === state.selectedId;
       const corners = boxCorners(box, true).map(view.point);
       const wire=paintSourceWire(ctx,box,corners,selected,region);if(!wire)return;
+      if(selected)selectedCorners=corners;
       state.hits.push(...wire.hits);state.faces.push(...wire.faces);
       const symbol = state.savedMarks.get(box.track_uuid)?.symbol;
       if (symbol) {
@@ -889,7 +930,9 @@ export function boot(fetch) {
     for(const box of all)if(box.track_uuid!==state.selectedId)drawSourceBox(box);
     paintCropRows(ctx,view,width,height,crop,true,bare);
     if(selectedBox&&!bare)drawSourceBox(selectedBox);
-    const proposal = humanProposal(selectedBox, state.draft);
+    const preview=selectedBox&&!bare && facePreview?.key===draftKey(state.session.frame.timestamp_ns,selectedBox.track_uuid)?facePreview:null;
+    const selectedDraft=state.draft?.id===selectedBox?.track_uuid?state.draft:null;
+    const proposal=!bare && humanProposal(selectedBox,preview && selectedDraft?{...selectedDraft,size:preview.size}:selectedDraft);
     if (proposal?.drawable) {
       const corners = boxCorners(proposal.box, true).map(view.point);
       ctx.strokeStyle = '#75edcf'; ctx.lineWidth = 3; ctx.setLineDash([8, 5]);
@@ -900,10 +943,15 @@ export function boot(fetch) {
       }
       ctx.stroke(); ctx.setLineDash([]);
     }
-    const blocked = markCandidates.length ? markObstacles.filter(el => !el.hidden).map(el => {
-      const b = el.getBoundingClientRect();
-      return {left:b.left-rect.left, right:b.right-rect.left, top:b.top-rect.top, bottom:b.bottom-rect.top};
-    }) : [];
+    const relative=el=>{
+      const b=el.getBoundingClientRect();
+      return {left:b.left-rect.left,right:b.right-rect.left,top:b.top-rect.top,bottom:b.bottom-rect.top};
+    };
+    const blocked=markObstacles.filter(el=>!el.hidden).map(relative);
+    const box=bare?null:selectedBox;
+    targetView.paint({box,frame:state.session.frame.timestamp_ns,corners:selectedCorners??[],width,height,blocked,
+      editing:!!preview || (state.dirty && selectedDraft?.verdict==='correct')});
+    if(markCandidates.length && !$('canvas-target').hidden)blocked.push(relative($('canvas-target')));
     $('crowded-marks').hidden = !paintReviewMarks(markLayer, markCandidates, width, height, blocked);
   }
   function clearFrame(issue = '') {
@@ -911,7 +959,7 @@ export function boot(fetch) {
     state.session = null; state.selectedId = null; state.draft = null; state.dirty = false;
     state.checkedScene = null; state.checkedProjection = null; state.projectionError = null;
     resetCamera();
-    state.savedMarks = new Map(); markLayer.replaceChildren(); $('crowded-marks').hidden = true;
+    state.savedMarks = new Map(); markLayer.replaceChildren(); targetView.clear(); $('crowded-marks').hidden = true;
     state.hits = []; state.faces = []; state.pointers.clear(); state.previousPinch = null;
     state.renderPlan = null; state.camera = null; overviewSize = null; focusLayer.clear();
     renderCategorySummary();
@@ -1279,6 +1327,14 @@ export function boot(fetch) {
     }
     event.preventDefault();
     if (command.kind === 'move') scheduleDraw();
+  });
+  $('face-locate').addEventListener('click',()=>{
+    if(!facePreview || !state.session || facePreview.key!==draftKey(state.session.frame.timestamp_ns,state.selectedId))return;
+    overview();$('view-area').scrollIntoView({block:'start'});canvas.focus({preventScroll:true});
+  });
+  $('return-to-size').addEventListener('click',()=>{
+    if(!facePreview)return;
+    $('object-views').scrollIntoView({block:'start'});$('face-edit-cancel').focus({preventScroll:true});
   });
   $('retry-focus').addEventListener('click',()=>{if(state.session)startEvidence(state.session);});
   const faceResize=new ResizeObserver(renderEvidence);for(const el of faceCanvases)faceResize.observe(el);

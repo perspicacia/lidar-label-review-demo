@@ -104,7 +104,24 @@ textarea { display: block; width: 100%; resize: vertical; }
 .review-mark-overlay .review-mark-stem { stroke: #fff; fill: none; stroke-width: 1.5; }
 .canvas-empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 12px; text-align: center; color: var(--pale); pointer-events: none; }
 .canvas-target, .canvas-density { position: absolute; top: 10px; pointer-events: none; color: var(--pale); background: #17212be8; line-height: 1.3; }
-.canvas-target { left: 14px; max-width: 65%; padding: 3px 5px; font-size: .875rem; font-weight: 650; overflow-wrap: anywhere; }
+.canvas-target {
+  left: 8px; top: 6px; width: max-content; max-width: min(70%, 22rem); display: flex; align-items: center;
+  flex-wrap: wrap; gap: 2px 6px; padding: 3px 7px 3px 4px; border: 1px solid #edf4fe; border-radius: 5px;
+  background: #122a44; color: #fff; font-size: .8125rem; box-shadow: 0 1px 3px #0c172c; overflow-wrap: anywhere;
+}
+.canvas-target[data-placement=anchored] { left: 0; top: 0; }
+.locator-mode { padding: 2px 5px; border-radius: 3px; color: #16304a; background: #e8eff7; font-weight: 750; }
+.canvas-target[data-mode=editing] .locator-mode { color: #16382f; background: #a9f0d9; }
+.locator-name { font-size: .875rem; }
+.locator-id { font: .75rem/1.25 var(--mono); color: #d4e2f0; }
+.locator-outside { flex-basis: 100%; color: #e0e8f0; }
+#scene-locator { pointer-events: none; fill: none; stroke: #fff9eb; stroke-linejoin: round; stroke-linecap: round; filter: drop-shadow(0 1px 1px #091426); }
+.locator-halo { stroke: #0a1b31; stroke-width: 5; }
+.locator-brackets { stroke-width: 2; }
+.locator-leader { stroke-width: 1.65; }
+#scene-locator .locator-pin { fill: #fff9eb; stroke: #142b45; stroke-width: 1; }
+.return-to-size { min-height: 44px; padding-inline: 12px; color: var(--pale); background: var(--night-bar); border-color: var(--night-rule); }
+.return-to-size:hover:not(:disabled) { background: #31547b; color: #fff; }
 .canvas-density { right: 10px; max-width: 30%; padding: 3px 4px; color: var(--dim); font-size: .735rem; text-align: right; }
 .canvas-density:empty { display: none; }
 .object-views { grid-area: faces; background: var(--night); color: var(--pale); border-top: 1px solid var(--night-rule); }
@@ -316,7 +333,7 @@ summary::-webkit-details-marker { display: none; }
   .masthead h1 { font-size: 1.125rem; }
   .frame-nav { margin-left: auto; }
   .canvas-wrap { height: clamp(190px, 35vh, 330px); height: clamp(190px, 35svh, 330px); }
-  .canvas-target { top: 6px; left: 8px; padding: 2px 4px; font-size: .81rem; }
+  .canvas-target { gap: 2px 4px; padding: 2px 5px 2px 3px; }
   .canvas-density { top: 6px; right: 5px; font-size: .69rem; }
   .inspector { display: grid; grid-template-columns: minmax(0, 1fr) 108px; align-content: start; gap: 0 10px; border-left: 0; padding: 10px 13px; }
   .object-header { grid-column: 1; min-width: 0; }
@@ -399,7 +416,7 @@ summary::-webkit-details-marker { display: none; }
 #object-views { --face-human-ink: #75edcf; }
 #object-views .faces-head { align-items: center; flex-wrap: wrap; gap: 4px 12px; }
 #object-views .face-readout { flex: 1 1 auto; }
-#object-views .face-edit-actions { display: flex; gap: 8px; align-items: center; margin-inline-start: auto; }
+#object-views .face-edit-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-inline-start: auto; }
 #object-views :is(.face-edit-actions, .face-size-stepper) button {
   min-width: 44px; min-height: 44px; border-radius: 4px;
   color: var(--pale); background: var(--night-bar); border-color: #718ba8; font-weight: 650;

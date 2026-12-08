@@ -1,5 +1,5 @@
-import {paintFaces} from './workstation_views.mjs?v=public8';
-import {sourceOutline} from './mira_render.mjs?v=public8';
+import {paintFaces} from './workstation_views.mjs?v=public11';
+import {sourceOutline} from './mira_render.mjs?v=public11';
 
 const MIN=.05, MAX=30, STEP=.1;
 const AXIS={length:0,width:1,height:2}, NAMES=['길이','너비','높이'];
@@ -71,7 +71,7 @@ function hitEdge(view,canvas,e) {
 //       crop: verified currentCrop(), excluded, locked}) or sync(null).
 // This component paints all three canvases. The parent re-syncs on resize and
 // state changes; only an explicit Apply hands back (key, [length,width,height]).
-export function createFaceResizeEditor({root,canvases:elements,onApply}) {
+export function createFaceResizeEditor({root,canvases:elements,onApply,onPreviewChange}) {
   const canvases=Array.from(elements);
   const $=id=>root.querySelector('#'+id);
   const start=$('face-edit-start'), apply=$('face-edit-apply'), abort=$('face-edit-cancel');
@@ -79,7 +79,7 @@ export function createFaceResizeEditor({root,canvases:elements,onApply}) {
   const sourceSize=$('face-source-size'), humanSize=$('face-human-size'), humanLabel=$('face-human-label');
   const hint=$('face-size-hint'), announcement=$('face-size-announcement');
   const steps=[...root.querySelectorAll('[data-size-step]')], values=[...root.querySelectorAll('[data-size-value]')];
-  let model=null, edit=null, drag=null, views=new Map();
+  let model=null, edit=null, drag=null, views=new Map(), lastPreview=null;
   const dirty=()=>!!edit && !same(edit.size,edit.initial);
   function setAxis(i,from,delta) {
     const n=clamp(from+delta), initial=edit.initial[i], source=model.original.size[i];
@@ -105,6 +105,11 @@ export function createFaceResizeEditor({root,canvases:elements,onApply}) {
     root.style.setProperty('--face-source-ink',sourceOutline(model?.level));
     text(sourceSize,show?format(model.original.size):'');text(humanSize,overlay?format(size):'');
     text(humanLabel,edit?'내 미리보기':'내 수정안');
+    // A frame-bound, read-only drawing input. It never enters draft storage or Apply.
+    if(edit ? !lastPreview || edit.key!==lastPreview.key || !same(edit.size,lastPreview.size) : lastPreview!==null) {
+      lastPreview=edit?Object.freeze({key:edit.key,size:Object.freeze([...size])}):null;
+      onPreviewChange?.(lastPreview);
+    }
     root.dataset.faceEditing=String(!!edit);
     root.dataset.faceDraggable=String(!!edit && !!shape?.aligned);
     if(!edit)for(const canvas of canvases)canvas.style.cursor='';

@@ -55,7 +55,7 @@ export async function checkStackedListReturn(page,url,spec) {
   const [id,selector]=await page.evaluate(s=>{const id=document.querySelector(s).dataset.id;return [id,`#box-list button[data-id="${CSS.escape(id)}"]`];},row);
   await page.click(selector);
   await page.waitForFunction(id=>document.querySelector('#object-views')?.dataset.box===id &&
-    document.querySelector('#focus-selected').getAttribute('aria-pressed')==='true',id,{timeout:5000});
+    document.querySelector('#show-overview').getAttribute('aria-pressed')==='true',id,{timeout:5000});
   const top=await page.evaluate(()=>document.querySelector('#view-area').getBoundingClientRect().top);
   if(Math.abs(top)>2) throw new Error(`${spec.name}: selected box view should align to the viewport, top=${top}`);
   return id;
