@@ -50,7 +50,7 @@ textarea { display: block; width: 100%; resize: vertical; }
 .frame-nav svg, .zoom-controls svg { width: 14px; height: 14px; stroke: currentColor; stroke-width: 1.55; stroke-linecap: round; stroke-linejoin: round; fill: none; }
 .frame-nav select { width: auto; max-width: min(22rem, 55vw); padding: 0 3px; border: 0; background-color: transparent; font-weight: 620; }
 .workspace {
-  display: grid; grid-template-columns: minmax(0, 1fr) clamp(285px, 24%, 400px);
+  display: grid; grid-template-columns: minmax(0, 1fr) clamp(280px, 19%, 310px);
   grid-template-areas: 'view judge' 'faces judge' 'queue queue';
   grid-template-rows: auto 1fr auto; gap: 0;
   border: 1px solid var(--line); background: var(--night);
@@ -95,8 +95,8 @@ textarea { display: block; width: 100%; resize: vertical; }
 .zoom-controls button:hover:not(:disabled) svg, .zoom-controls button:focus-visible svg { border-color: currentColor; }
 .canvas-wrap {
   position: relative; overflow: hidden; background: var(--night);
-  height: clamp(265px, 56vh, 840px);
-  height: clamp(265px, 56svh, 840px);
+  height: clamp(265px, calc(100vh - 259px), 940px);
+  height: clamp(265px, calc(100svh - 259px), 940px);
 }
 #cloud { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
 #cloud:active { cursor: grabbing; }
@@ -154,7 +154,7 @@ textarea { display: block; width: 100%; resize: vertical; }
 #camera-expand:focus-visible { outline-offset: -3px; outline-color: #ffcb8a; }
 .camera-panel figcaption { margin-top: 3px; color: var(--muted); font-size: .8125rem; line-height: 1.42; overflow-wrap: anywhere; }
 #photo-outline-key { display: none; }
-.camera-panel:has(#camera-detail:not([hidden])) #photo-outline-key { display: inline; }
+.camera-panel:has(#camera-detail:not([hidden])) #photo-outline-key { display: block; word-break: keep-all; }
 .camera-panel[data-sync=reference] #camera-status { color: var(--orange); }
 .human-proposal { margin-top: 7px; padding: 5px 8px; border-left: 2px dashed #337e70; background: #eef6f2; color: #265b50; font-size: .85rem; overflow-wrap: anywhere; }
 .reason-row { margin: 10px 0 8px; padding: 8px 0; border-block: 1px solid var(--line); font-size: .875rem; overflow-wrap: anywhere; }
@@ -317,7 +317,7 @@ summary::-webkit-details-marker { display: none; }
 @media (max-width: 899px) {
   /* Stack instead of squeezing the canvas between a rail and the viewport edge. */
   .workspace { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'view' 'judge' 'faces' 'queue'; grid-template-rows: auto; }
-  .canvas-wrap { height: clamp(200px, 43vh, 480px); height: clamp(200px, 43svh, 480px); }
+  .canvas-wrap { height: clamp(258px, 55vh, 590px); height: clamp(258px, 55svh, 590px); }
   .inspector { padding: 12px; border-left: 0; }
   .masthead { padding-inline: 12px; }
   .view-toolbar { gap: 0; padding-inline: 8px; }
@@ -332,19 +332,17 @@ summary::-webkit-details-marker { display: none; }
   .masthead { flex-wrap: wrap; gap: 0 12px; padding: 4px 12px; }
   .masthead h1 { font-size: 1.125rem; }
   .frame-nav { margin-left: auto; }
-  .canvas-wrap { height: clamp(190px, 35vh, 330px); height: clamp(190px, 35svh, 330px); }
+  .canvas-wrap { height: clamp(225px, 48vh, 435px); height: clamp(225px, 48svh, 435px); }
   .canvas-target { gap: 2px 4px; padding: 2px 5px 2px 3px; }
   .canvas-density { top: 6px; right: 5px; font-size: .69rem; }
-  .inspector { display: grid; grid-template-columns: minmax(0, 1fr) 108px; align-content: start; gap: 0 10px; border-left: 0; padding: 10px 13px; }
+  .inspector { padding: 10px 13px; }
   .object-header { grid-column: 1; min-width: 0; }
   .selected-top { flex-wrap: wrap; justify-content: flex-start; gap: 0 8px; }
   #selected-heading { font-size: 1.375rem; line-height: 1.3; }
   .origin-line { margin-bottom: 4px; font-size: .8125rem; }
   .origin-line code { font-size: .775rem; }
-  .inspector .camera-panel { grid-column: 2; grid-row: 1; }
   .photo-thumb { height: 55px; }
   .camera-panel figcaption { font-size: .75rem; line-height: 1.3; }
-  .inspector > :not(.object-header,.camera-panel) { grid-column: 1 / -1; }
   .reason-row { margin: 7px 0 6px; padding-block: 6px; }
   .faces-head { padding: 7px 9px 2px; }
   .face-readout { font-size: .75rem; text-align: left; }
@@ -379,7 +377,7 @@ summary::-webkit-details-marker { display: none; }
   .view-toolbar { gap: 0; padding-inline: 2px; }
   .view-switch { margin-left: auto; }
   .view-toolbar button { padding-inline: 1px; font-size: .735rem; }
-  .inspector { grid-template-columns: minmax(0, 1fr) 98px; gap: 0 7px; padding-inline: 9px; }
+  .inspector { padding-inline: 9px; }
   .frame-source { font-size: .8rem; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; } }
@@ -450,4 +448,47 @@ summary::-webkit-details-marker { display: none; }
   #object-views .face-size-controls { grid-template-columns: minmax(0,1fr); }
   #object-views .face-size-stepper { display: flex; padding-inline: 8px; }
   #object-views .face-size-stepper span { margin-inline-end: auto; }
+}
+
+/* A real front camera in the point view. Only its visible rectangle owns pointer input. */
+#scene-photo {
+  --photo-width: clamp(156px, 18%, 256px);
+  position: absolute; z-index: 2; left: 6px; top: 6px; width: var(--photo-width); max-width: calc(100% - 12px);
+  border: 1px solid #768ca6; border-radius: 4px; overflow: hidden; background: var(--brand-header); color: var(--pale);
+}
+#scene-photo[data-corner=tr], #scene-photo[data-corner=br] { left: auto; right: 6px; }
+#scene-photo[data-corner=bl], #scene-photo[data-corner=br] { top: auto; bottom: 6px; }
+#scene-photo:not([open]) { width: max-content; }
+#scene-photo-toggle { color: var(--pale); display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; min-width: 44px; padding: 0 9px; list-style: none; font-size: .8125rem; font-weight: 700; cursor: pointer; }
+#scene-photo-toggle::-webkit-details-marker { display: none; }
+#scene-photo-toggle span { color: #cfdfef; font-weight: 500; }
+#scene-photo[open] .photo-unfold, #scene-photo:not([open]) .photo-fold { display: none; }
+#scene-photo-toggle:focus-visible, #camera-reference:focus-visible { outline: 2px solid #ffcb8a; outline-offset: -3px; }
+#scene-photo .photo-thumb { width: 100%; height: auto; aspect-ratio: 1.95; border: 0; border-block: 1px solid #617891; background: var(--brand-canvas); }
+#scene-photo #camera-preview { object-fit: contain; object-position: center; }
+#scene-photo #camera-detail { object-fit: fill; }
+#scene-photo figcaption { margin: 0; padding: 3px 7px 4px; color: #d9e6f3; font-size: .75rem; line-height: 1.3; }
+#scene-photo[data-sync=reference] #camera-status { color: #ffcf95; }
+#camera-reference { position: absolute; inset: 0; width: 100%; min-height: 44px; padding: 0 3px; color: #ffdbad; background: var(--brand-canvas); border: 0; font-size: .8125rem; }
+#camera-reference:hover:not(:disabled) { color: white; background: var(--brand-header); }
+@media (max-width: 730px) { #scene-photo { --photo-width: clamp(104px, 30%, 142px); } }
+
+/* In short landscapes, share one header row instead of spending a whole row on
+   review shortcuts. Leave every control in flow and the inset at its usual size. */
+@media (orientation: landscape) and (min-width: 30rem) and (max-height: 44rem) {
+  .board { display: flex; flex-wrap: wrap; }
+  .board > * { flex: 1 0 100%; }
+  .synthetic { order: -2; }
+  .masthead { order: -1; flex: 1 1 19rem; }
+  .frame-nav { flex-shrink: 0; }
+  .review-caption { flex: 0 1 auto; flex-wrap: wrap; max-width: 35%; gap: 0 8px; margin: 0; margin-inline-start: auto; padding-inline: 8px; }
+  .review-caption .progress { top: auto; }
+  .caption-actions :is(.queue-shortcut, .guide-trigger) { padding-block-end: 0; }
+  .scene-colors { display: grid; grid-template-columns: fit-content(35%) minmax(0, 1fr); align-items: center; gap: 8px; padding-block: 4px; }
+  .scene-colors-head { display: grid; margin: 0; max-width: none; }
+  .canvas-wrap { min-height: 16rem; }
+  /* Spend the recovered height on the narrower canvas beside the inspector. */
+  @media (min-width: 900px) {
+    .canvas-wrap { height: max(20rem, 66svh); }
+  }
 }

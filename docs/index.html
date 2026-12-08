@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#162c4e">
 <link rel="icon" type="image/svg+xml" href="./web/navy/review-icon.svg">
   <title>LiDAR 3D Label Review Assistant</title>
-  <link rel="stylesheet" href="./web/navy/style.css?v=public11">
-  <script type="module" src="./web/navy/pages_entry.mjs?v=public11"></script>
+  <link rel="stylesheet" href="./web/navy/style.css?v=public12">
+  <script type="module" src="./web/navy/pages_entry.mjs?v=public12"></script>
 </head>
 <body>
   <a class="skip-link" href="#cloud">점군 화면으로 이동</a>
@@ -70,6 +70,19 @@
         <span id="canvas-target" class="canvas-target" hidden><span class="locator-mode"></span> <strong class="locator-name"></strong> <small class="locator-id"></small><span class="locator-outside" hidden>화면 밖 · 전체 보기로 찾기</span></span>
         <span id="canvas-density" class="canvas-density">장면 배경 · 일부 점</span>
         <div id="canvas-empty" class="canvas-empty">점군을 불러오는 중입니다…</div>
+        <details id="scene-photo" class="camera-panel" data-corner="tl" open>
+          <summary id="scene-photo-toggle" aria-controls="scene-photo-content">전방 사진 <span class="photo-fold" aria-hidden="true">접기</span><span class="photo-unfold" aria-hidden="true">보기</span></summary>
+          <figure id="scene-photo-content" aria-label="이 프레임의 전방 카메라 사진">
+            <div class="photo-thumb">
+              <img id="camera-preview" alt="" hidden>
+              <canvas id="camera-detail" role="img" aria-label="선택 상자 주위를 확대한 동기화 사진과 원본 상자 선" hidden></canvas>
+              <span id="photo-placeholder" aria-hidden="true">사진 확인 중</span>
+              <button id="camera-reference" type="button" hidden>참고 사진 보기</button>
+              <button id="camera-expand" type="button" disabled aria-label="전방 사진 크게 보기">크게 보기</button>
+            </div>
+            <figcaption id="photo-evidence"><span id="camera-status" role="status">사진 자료 확인 중</span><span id="photo-outline-key">흰 선: 원본 상자</span></figcaption>
+          </figure>
+        </details>
       </div>
       <button id="return-to-size" class="return-to-size" type="button" aria-controls="object-views" hidden>크기 수정으로 돌아가기</button>
     </section>
@@ -82,15 +95,6 @@
         </div>
         <p class="origin-line"><code id="origin-category"></code><span id="origin-evidence"></span></p>
       </div>
-      <figure class="camera-panel" aria-label="이 프레임의 전방 카메라 사진">
-        <div class="photo-thumb">
-          <img id="camera-preview" alt="" hidden>
-          <canvas id="camera-detail" role="img" aria-label="선택 상자 주위를 확대한 동기화 사진과 투영선" hidden></canvas>
-          <span id="photo-placeholder" aria-hidden="true">사진 확인 중</span>
-          <button id="camera-expand" type="button" disabled aria-label="전방 사진 크게 보기">확대</button>
-        </div>
-        <figcaption id="photo-evidence"><span id="camera-status" role="status">사진 자료 확인 중</span><span id="photo-outline-key"> · 흰 선은 원본 상자</span></figcaption>
-      </figure>
       <p id="human-proposal" class="human-proposal" hidden></p>
       <div class="reason-row"><strong id="triage-label" class="triage-label"></strong><p id="triage-reason"></p></div>
       <fieldset id="decision-fields" disabled>
@@ -274,7 +278,7 @@
         <p class="guide-example">예: 상자 안에 점이 안 보여도 먼저 화면에 적힌 ‘상자 안 점 몇 개’를 보고 앞뒤 장면을 확인하세요. 물체가 없는 게 분명하면 상자 제외, 잘 모르겠으면 판단 보류입니다.</p>
         <p>전체 장면에서 흰 모서리와 이름표가 가리키는 곳이 선택한 상자입니다. ‘크기 수정’을 누르면 이름표가 ‘수정 중’으로 바뀝니다.</p>
             <p>‘선택 상자에 맞춤’에서는 상자 안과 바로 바깥에 실제로 찍힌 점을 모두 봅니다. 위·앞·옆은 같은 순간의 점을 다른 방향에서 본 것이고, ‘앞’은 사진이 아닙니다. 빈 곳을 채우거나 다른 순간의 점을 섞지 않습니다. 장면 배경은 일부 점만 보여줍니다.</p>
-        <p>사진의 ‘겹쳐보기’를 누르면 선택한 상자의 위치가 초록 선으로 보입니다. ‘선 숨기기’로 원래 사진과 비교하세요. 찍힌 시간이 많이 다른 사진에는 선을 그리지 않습니다.</p>
+        <p>선택한 원본 상자를 사진에 표시할 수 있을 때는 작은 사진에 흰 선이 보이고, ‘크게 보기’를 누르면 초록 선이 보입니다. ‘선 숨기기’로 원래 사진과 비교하세요. 점군과 촬영 시간이 많이 다른 사진은 ‘참고 사진 보기’를 눌러야 보이며 상자 선은 표시되지 않습니다.</p>
         <p>물체가 전방 사진 밖에 있다고 해서 실제로 없다는 뜻은 아닙니다.</p>
       </section>
       <section class="guide-source" aria-labelledby="guide-source-title">

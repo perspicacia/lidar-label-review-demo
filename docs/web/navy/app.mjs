@@ -1,17 +1,18 @@
-import { createSession, TRIAGE, CATEGORIES, visibleBoxes, nextBoxId, nextUnreviewed, savedReviewMarks, nextFrameIndex, draftFor, pointRenderPlan, rebaseVerifiedDraftBases, humanProposal, humanProposalSummary, humanDecisionStatus, excludedFrameIds, sourceBadgeText, pickBoxAt, cameraShortcut, zoomDistance, publisherClassLabel, displayTriageReason } from './triage_core.mjs?v=public11';
-import {createReviewAutosaver, resumeFrameIndex} from './review_autosave.mjs?v=public11';
+import { createSession, TRIAGE, CATEGORIES, visibleBoxes, nextBoxId, nextUnreviewed, savedReviewMarks, nextFrameIndex, draftFor, pointRenderPlan, rebaseVerifiedDraftBases, humanProposal, humanProposalSummary, humanDecisionStatus, excludedFrameIds, sourceBadgeText, pickBoxAt, cameraShortcut, zoomDistance, publisherClassLabel, displayTriageReason } from './triage_core.mjs?v=public12';
+import {createReviewAutosaver, resumeFrameIndex} from './review_autosave.mjs?v=public12';
 import { boxCorners } from './core.mjs?v=2401';
 import { fitSceneOverview, fitSourceCamera, sceneProjection, moveSceneCamera as moveCamera, focusNeighborhood, sampleProjection,
-  paintCropRows, paintSourceWire, INK, EDGES } from './mira_render.mjs?v=public11';
+  paintCropRows, paintSourceWire, INK, EDGES } from './mira_render.mjs?v=public12';
 import { validateCameraManifest, verifyCameraResponse, cameraStatus } from './camera_core.mjs?v=2401';
 import { validateProjectionIndex, segmentsForBox } from './camera_projection.mjs?v=2401';
-import { validateCategoryIndex, summarizeCategories } from './category_summary.mjs?v=public11';
+import { validateCategoryIndex, summarizeCategories } from './category_summary.mjs?v=public12';
 import { paintReviewMarks } from './review_mark_layer.mjs?v=2401';
-import {createSceneTargetView} from './scene_target_view.mjs?v=public11';
+import {createSceneTargetView} from './scene_target_view.mjs?v=public12';
+import {chooseInsetCorner} from './camera_inset_layout.mjs?v=public12';
 
 import { loadFocusFrame, cropFocusPoints } from './focus_cloud.mjs?v=public2';
-import {createFaceResizeEditor} from './face_resize.mjs?v=public11';
-import { createFocusLayer, paintPhotoDetail } from './workstation_views.mjs?v=public11';
+import {createFaceResizeEditor} from './face_resize.mjs?v=public12';
+import { createFocusLayer, paintPhotoDetail } from './workstation_views.mjs?v=public12';
 
 export async function loadCameraIndex(fetcher, frames) {
   const response = await fetcher('/web/cameras/selected.json?v=1', { cache: 'no-store' });
@@ -123,6 +124,9 @@ export function presentReviewInputs(draft, showNote, advanced) {
 // binds or paints, not just the presence of the outer SVG group.
 const shellParts = [
   ['cloud'], ['review-mark-key'], ['return-to-size'],
+  ['view-area', '.canvas-wrap > details#scene-photo'],
+  ['scene-photo', 'summary#scene-photo-toggle', 'figure#scene-photo-content', '#camera-preview', '#camera-detail',
+    '#camera-reference', '#camera-expand', '#photo-placeholder', '#camera-status', '#photo-evidence'],
   ['scene-locator', 'g.locator-halo path.locator-brackets-under', 'g.locator-halo path.locator-leader-under',
     'path.locator-brackets', 'path.locator-leader', 'circle.locator-pin'],
   ['canvas-target', '.locator-mode', '.locator-name', '.locator-id', '.locator-outside'],
@@ -139,7 +143,7 @@ export function currentShell(doc, loc, currentEntry = true) {
     const parent = doc.getElementById(id);
     return parent && parts.every(selector => parent.querySelector(selector));
   })) return true;
-  const url = new URL(loc.href), key = 'scene_release', release = 'public11';
+  const url = new URL(loc.href), key = 'scene_release', release = 'public12';
   if (!url.searchParams.getAll(key).includes(release)) {
     // Mutating searchParams would re-encode the user's query or replace an older marker.
     url.search += `${url.search ? '&' : '?'}${key}=${release}`;
@@ -187,6 +191,7 @@ export function boot(entry) {
   const markLayer = $('review-marks-layer');
   const termsUrl = $('terms-link').getAttribute('href');
   const targetView=createSceneTargetView($('scene-locator'),$('canvas-target'),canvas);
+  const photoInset = $('scene-photo');
   const markObstacles = [$('source-badge'), $('canvas-caveat'), $('canvas-density')];
   const transport = makeTransport(fetch);
   const state = {
@@ -198,7 +203,7 @@ export function boot(entry) {
     queueSerial: 0, requestSerial: 0, busy: true, redrawPending: false, pointers: new Map(), synthetic: false,
     renderPlan: null, cameraManifest: null, cameraIndex: undefined, photoTarget: null, cameraUrl: null, cameraReadyRecord: null,
     projectionIndex: null, projectionError: null, projectionPending: null,
-    projectionVisible: true, projectionSerial: 0,
+    projectionVisible: true, projectionSerial: 0, inlineReference: null,
     categoryScope: 'all', categoryIndex: null, categoryReviews: new Map(),
     categoryLoading: false, categoryError: null, categorySerial: 0,
   };
@@ -364,15 +369,16 @@ export function boot(entry) {
     const image = $('camera-preview');
     image.onload = null; image.onerror = null;
     image.hidden = true; image.removeAttribute('src'); image.alt = '';
-    clearPhotoDetail();
+    clearPhotoDetail();state.inlineReference=null;
+    $('camera-reference').hidden=true;$('camera-expand').hidden=false;
     $('photo-placeholder').textContent=state.frameIssue?'사진 확인 불가':'사진 확인 중'; $('photo-placeholder').hidden=false;
     $('camera-large').removeAttribute('src'); $('camera-large').alt = ''; $('camera-caption').textContent = '';
     projectionMessage('', false);
     $('camera-expand').disabled = true;
-    $('camera-expand').textContent = '확대';
+    $('camera-expand').textContent = '크게 보기';
     $('camera-expand').setAttribute('aria-label', '전방 사진 크게 보기');
     $('camera-status').textContent = state.frameIssue ? '프레임 미확인 · 사진 표시 안 함' : '사진 자료 확인 중';
-    document.querySelector('.camera-panel').dataset.sync = '';
+    photoInset.dataset.sync = '';
     if ($('camera-dialog').open) $('camera-dialog').close();
     if (state.cameraUrl) URL.revokeObjectURL(state.cameraUrl);
     state.cameraUrl = null; state.cameraReadyRecord = null;
@@ -412,11 +418,18 @@ export function boot(entry) {
   function renderPhotoThumb() {
     const record=state.cameraReadyRecord, image=$('camera-preview'), info=$('photo-placeholder');
     clearPhotoDetail();
+    const reference=$('camera-reference'), expand=$('camera-expand');
+    reference.hidden=true;expand.hidden=false;
     if(!record||!image.complete||!image.naturalWidth||record.lidar_timestamp_ns!==state.session?.frame.timestamp_ns){image.hidden=true;return;}
-    image.hidden=!record.synchronized;info.hidden=record.synchronized;
-    if(!record.synchronized){info.textContent='시각이 다른 참고 사진';return;}
-
+    info.hidden=true;
+    if(!record.synchronized){
+      // Consent is for this exact photo and frame. An unsynchronized photo never gets box lines.
+      const opened=state.inlineReference===record;image.hidden=!opened;reference.hidden=opened;expand.hidden=!opened;
+      $('camera-status').textContent=`참고 사진 · ${Math.abs(record.delta_ns / 1e6).toFixed(1)}ms 차이`;return;
+    }
+    image.hidden=false;
     $('camera-status').textContent=cameraStatus(record);
+    if(!photoInset.open)return;
     if(state.synthetic||!selection()||excludedIds().has(state.selectedId)||state.projectionError)return;
     if(!state.projectionIndex){void ensureProjectionIndex();return;}
     try {
@@ -425,7 +438,7 @@ export function boot(entry) {
       if(!paintPhotoDetail($('camera-detail'),image,seg))return;
       image.hidden=true;const c=$('camera-detail');c.hidden=false;c.dataset.box=state.selectedId;
       c.dataset.frame=record.lidar_timestamp_ns;c.dataset.edges=String(seg.length);
-      $('camera-status').textContent=`전방 사진 일부 · ${(Math.abs(record.delta_ns) / 1e6).toFixed(1)} ms 차이`;
+      $('camera-status').textContent=`상자 주변 · ${(Math.abs(record.delta_ns) / 1e6).toFixed(1)}ms 차이`;
     }catch{state.projectionError='원본과 보정값이 맞지 않아 사진에 선을 표시하지 않습니다.';}
   }
   function updatePhotoAction() {
@@ -433,13 +446,13 @@ export function boot(entry) {
     if (!record) return;
     const button = $('camera-expand');
     if (!selection()) {
-      button.textContent = record.synchronized ? '사진 보기' : '참고 사진';
+      button.textContent = '크게 보기';
       button.setAttribute('aria-label', '선 없이 전방 사진 크게 보기'); return;
     }
     const excluded = excludedIds().has(state.selectedId);
-    button.textContent = excluded ? '사진 보기' : record.synchronized ? '겹쳐보기' : '참고 사진';
-    button.setAttribute('aria-label', excluded ? '제외한 상자의 선 없이 원본 사진 보기'
-      : record.synchronized ? '선택한 3D 원본 상자를 전방 사진에 겹쳐 보기' : '전방 참고 사진 크게 보기');
+    button.textContent = '크게 보기';
+    button.setAttribute('aria-label', excluded ? '제외한 상자의 선 없이 전방 사진 크게 보기'
+      : record.synchronized ? '전방 사진 크게 보기' : '전방 참고 사진 크게 보기');
   }
   function renderProjection() {
     renderPhotoThumb();
@@ -545,7 +558,7 @@ export function boot(entry) {
         $('camera-large').alt = image.alt;
         $('camera-caption').textContent = `LiDAR ${frame.timestamp_ns} · 사진 ${record.camera_timestamp_ns} · ${status}`;
         $('camera-status').textContent = status;
-        document.querySelector('.camera-panel').dataset.sync = record.synchronized ? 'matched' : 'reference';
+        photoInset.dataset.sync = record.synchronized ? 'matched' : 'reference';
         updatePhotoAction();
         $('camera-expand').disabled = false;
         renderProjection();
@@ -949,9 +962,17 @@ export function boot(entry) {
     };
     const blocked=markObstacles.filter(el=>!el.hidden).map(relative);
     const box=bare?null:selectedBox;
-    targetView.paint({box,frame:state.session.frame.timestamp_ns,corners:selectedCorners??[],width,height,blocked,
-      editing:!!preview || (state.dirty && selectedDraft?.verdict==='correct')});
-    if(markCandidates.length && !$('canvas-target').hidden)blocked.push(relative($('canvas-target')));
+    const target={box,frame:state.session.frame.timestamp_ns,corners:selectedCorners??[],width,height,blocked,
+      editing:!!preview || (state.dirty && selectedDraft?.verdict==='correct')};
+    const plan=targetView.paint(target), badge=$('canvas-target');
+    const label=badge.hidden?null:relative(badge), size=photoInset.getBoundingClientRect();
+    const corner=chooseInsetCorner(width,height,size.width,size.height,{target:plan?.bounds,anchor:plan?.anchor,
+      obstacles:label?[...blocked,label]:blocked});
+    if(photoInset.dataset.corner!==corner)photoInset.dataset.corner=corner;
+    const photo=relative(photoInset);blocked.push(photo);
+    // If even the best corner crowded the label, lay the name out around the photo, not through it.
+    if(plan && label && label.left<photo.right && photo.left<label.right && label.top<photo.bottom && photo.top<label.bottom)targetView.paint(target);
+    if(markCandidates.length && !badge.hidden)blocked.push(relative(badge));
     $('crowded-marks').hidden = !paintReviewMarks(markLayer, markCandidates, width, height, blocked);
   }
   function clearFrame(issue = '') {
@@ -1231,6 +1252,12 @@ export function boot(entry) {
   $('retry').addEventListener('click',()=>leave(()=>loadQueue(state.frameIndex)));
   $('focus-selected').addEventListener('click', focusSelected);
   $('show-overview').addEventListener('click', overview);
+  photoInset.addEventListener('toggle',()=>{renderPhotoThumb();scheduleDraw();});
+  $('camera-reference').addEventListener('click',()=>{
+    const record=state.cameraReadyRecord;
+    if(!record || record.synchronized || state.session?.frame.timestamp_ns!==record.lidar_timestamp_ns)return;
+    state.inlineReference=record;renderPhotoThumb();$('camera-expand').focus({preventScroll:true});
+  });
   $('camera-expand').addEventListener('click', () => {
     if (state.cameraReadyRecord && state.cameraUrl && !$('camera-dialog').open) {
       state.projectionVisible = true;
@@ -1339,6 +1366,7 @@ export function boot(entry) {
   $('retry-focus').addEventListener('click',()=>{if(state.session)startEvidence(state.session);});
   const faceResize=new ResizeObserver(renderEvidence);for(const el of faceCanvases)faceResize.observe(el);
   new ResizeObserver(renderPhotoThumb).observe(document.querySelector('.photo-thumb'));
+  new ResizeObserver(scheduleDraw).observe(photoInset);
   new ResizeObserver(scheduleDraw).observe(canvas);
   loadQueue();
 }
