@@ -1,0 +1,15 @@
+# Local reviews and retrieved upstream originals are never published.
+local/state/
+local/data/*/
+!local/data/model-snapshot/
+local/data/model-snapshot/*
+!local/data/model-snapshot/ready-run.json
+.local-review/
+state/
+.env
+.env.*
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+.DS_Store
