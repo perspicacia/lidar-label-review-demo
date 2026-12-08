@@ -1,14 +1,16 @@
-import { createSession, TRIAGE, CATEGORIES, visibleBoxes, nextBoxId, nextUnreviewed, savedReviewMarks, nextFrameIndex, draftFor, saveAndVerify, pointRenderPlan, rebaseVerifiedDraftBases, humanProposal, humanProposalSummary, humanDecisionStatus, excludedFrameIds, sourceBadgeText, pickBoxAt, cameraShortcut, zoomDistance, publisherClassLabel, displayTriageReason } from './triage_core.mjs?v=2401';
+import { createSession, TRIAGE, CATEGORIES, visibleBoxes, nextBoxId, nextUnreviewed, savedReviewMarks, nextFrameIndex, draftFor, pointRenderPlan, rebaseVerifiedDraftBases, humanProposal, humanProposalSummary, humanDecisionStatus, excludedFrameIds, sourceBadgeText, pickBoxAt, cameraShortcut, zoomDistance, publisherClassLabel, displayTriageReason } from './triage_core.mjs?v=public8';
+import {createReviewAutosaver, resumeFrameIndex} from './review_autosave.mjs?v=public8';
 import { boxCorners } from './core.mjs?v=2401';
 import { fitSceneOverview, fitSourceCamera, sceneProjection, moveSceneCamera as moveCamera, focusNeighborhood, sampleProjection,
-  paintCropRows, paintSourceWire, INK, EDGES } from './mira_render.mjs?v=public4';
+  paintCropRows, paintSourceWire, INK, EDGES } from './mira_render.mjs?v=public8';
 import { validateCameraManifest, verifyCameraResponse, cameraStatus } from './camera_core.mjs?v=2401';
 import { validateProjectionIndex, segmentsForBox } from './camera_projection.mjs?v=2401';
-import { validateCategoryIndex, summarizeCategories } from './category_summary.mjs?v=2401';
+import { validateCategoryIndex, summarizeCategories } from './category_summary.mjs?v=public8';
 import { paintReviewMarks } from './review_mark_layer.mjs?v=2401';
 
 import { loadFocusFrame, cropFocusPoints } from './focus_cloud.mjs?v=public2';
-import { createFocusLayer, paintFaces, paintPhotoDetail } from './workstation_views.mjs?v=public4';
+import {createFaceResizeEditor} from './face_resize.mjs?v=public8';
+import { createFocusLayer, paintPhotoDetail } from './workstation_views.mjs?v=public8';
 
 export async function loadCameraIndex(fetcher, frames) {
   const response = await fetcher('/web/cameras/selected.json?v=1', { cache: 'no-store' });
@@ -112,7 +114,8 @@ export function presentReviewInputs(draft, showNote, advanced) {
   const verdict = draft?.verdict;
   showNote(Boolean(draft?.note) || verdict === 'hold' || verdict === 'exclude');
   advanced.hidden = verdict !== 'correct' && verdict !== 'hold';
-  advanced.open = verdict === 'correct';
+  // Reopening a saved correction should not push the three-view editor down the page.
+  if (advanced.hidden) advanced.open = false;
 }
 
 // Inject the browser-tab or loopback transport explicitly at the entry point.
@@ -126,7 +129,22 @@ export function boot(fetch) {
     if (['#worklist', '#worklist-toggle'].includes(window.location.hash)) showWorklist(true);
   };
   openLinkedList();
-  window.addEventListener('hashchange', openLinkedList);
+  window.addEventListener('hashchange',async event=>{
+    openLinkedList();
+    const url=event.newURL;
+    if(url!==window.location.href)return;
+    const fragment=window.location.hash;
+    if(!state.frames.length){state.pendingLink=fragment;return;}
+    const target=linkedTarget(fragment,state.frames);
+    if(!target)return; // A worklist/guide anchor moves the page, not the selected box.
+    let opened=false;
+    await leave(()=>{
+      if(window.location.href!==url)return;
+      opened=true;state.range='overview';
+      return loadFrame(target.index,{linkedId:target.id});
+    });
+    if(!opened && window.location.href===url)window.history.replaceState(window.history.state,'',event.oldURL);
+  });
   const quickColors = [...document.querySelectorAll('[data-quick-filter]')];
   const canvas = $('cloud');
   let overviewSize = null; // Refit untouched overviews on resize; leave manual navigation alone.
@@ -148,6 +166,8 @@ export function boot(fetch) {
     categoryScope: 'all', categoryIndex: null, categoryReviews: new Map(),
     categoryLoading: false, categoryError: null, categorySerial: 0,
   };
+  const autosave=createReviewAutosaver(transport,{notify:reportAutosave,committed:recordVerified});
+  let navSerial=0, composing=false;
   const zoomButtons = [ ['zoom-in', '+'], ['zoom-out', '-'] ].map(([id,key]) =>
     ({ button: $(id), factor: cameraShortcut({key}).factor }));
   function syncZoomButtons() {
@@ -171,6 +191,7 @@ export function boot(fetch) {
   const excludedIds = () => excludedFrameIds(state.session?.review, state.localDrafts);
   const filtered = () => state.session ? visibleBoxes(state.session.scene.publisher_boxes, state.filter) : [];
   const faceCanvases = [...document.querySelectorAll('[data-face]')];
+  const faceEditor=createFaceResizeEditor({root:$('object-views'),canvases:faceCanvases,onApply:applyFaceSize});
   const shortId = box => box ? '#' + box.track_uuid.slice(0,8) : '';
   const focusLayer = createFocusLayer((frame, scene, signal) => loadFocusFrame(fetch,frame,scene,signal),
     cropFocusPoints, () => { renderEvidence(); scheduleDraw(); });
@@ -186,8 +207,14 @@ export function boot(fetch) {
     root.dataset.frame=state.session?.frame.timestamp_ns??'';root.dataset.box=box?.track_uuid??'';
     root.dataset.inside=crop?String(crop.insideCount):'';root.dataset.shell=crop?String(crop.shellCount):'';
     root.dataset.outline=String(Boolean(crop&&!excluded));
+    const feedback=$('face-save-state'),phaseText=$('saved-state').dataset.phase;
+    const isCurrentDraft=!!box && state.draft?.id===box.track_uuid;
+    const failed=phaseText==='failed'||phaseText==='conflict';
+    feedback.textContent=isCurrentDraft && !excluded ? ({saved:'· 저장됨',saving:'· 저장 중…',pending:'· 저장 중…',failed:'· 저장하지 못했어요',conflict:'· 기록 확인 필요',legacy:'· 이전 입력'})[phaseText]??'' : '';
+    $('face-save-retry').hidden=!isCurrentDraft || !failed;
+
     $('faces-id').textContent=box?`${box.name_ko || box.category} · ${shortId(box)}`:'';
-    const label=crop?(excluded ? `제외한 상자 · 테두리 숨김 · 안쪽 ${crop.insideCount.toLocaleString('ko-KR')}점 · 바로 바깥 ${crop.shellCount.toLocaleString('ko-KR')}점` : `밝은 점: 상자 안 ${crop.insideCount.toLocaleString('ko-KR')} · 흐린 점: 바로 바깥 ${crop.shellCount.toLocaleString('ko-KR')}`):({
+    const label=crop?(excluded ? `제외한 상자 · 테두리 숨김 · 안쪽 ${crop.insideCount.toLocaleString('ko-KR')}점 · 바로 바깥 ${crop.shellCount.toLocaleString('ko-KR')}점` : `밝은 점: 원본 상자 안 ${crop.insideCount.toLocaleString('ko-KR')} · 흐린 점: 바로 바깥 ${crop.shellCount.toLocaleString('ko-KR')}`):({
       synthetic:'합성 연습 장면에는 원본 세 방향 보기가 없습니다.', empty:'목록에서 상자를 선택하세요.',
       unavailable:'프레임을 확인할 수 없어 원본 점을 표시하지 않습니다.',
       error:'원본 점을 확인할 수 없습니다. 장면 배경은 일부 점만 표시합니다.'}[phase]||'이 프레임의 원본 점을 확인하는 중…');
@@ -195,7 +222,8 @@ export function boot(fetch) {
     $('retry-focus').hidden=phase!=='error';
     const focus=state.range==='focus';
     $('canvas-density').textContent=!state.session?'':focus&&crop?'선택 주변 · 원본 점':'장면 배경 · 일부 점';
-    paintFaces(faceCanvases,crop,excluded,box?.triage?.level);
+    faceEditor.sync(box?{key:draftKey(state.session.frame.timestamp_ns,box.track_uuid),source:box,
+      draft:state.draft?.id===box.track_uuid?state.draft:null,crop,excluded,locked:state.busy || !!state.session.lockReason}:null);
   }
   function startEvidence(session) {
     if(state.synthetic){focusLayer.clear();return;}
@@ -504,6 +532,7 @@ export function boot(fetch) {
     $('save-next').disabled = $('decision-fields').disabled;
     $('focus-selected').disabled = !state.selectedId; $('show-overview').disabled = !state.session;
     $('next-unreviewed').disabled = busy || !state.nextUnseen || Boolean(state.session?.lockReason);
+    renderEvidence();
   };
   const storeDraft = () => {
     if (!state.dirty || !state.session || !state.selectedId || !state.draft) return;
@@ -516,27 +545,40 @@ export function boot(fetch) {
       model: state.session.scene.model_snapshot_sha256,
     });
   };
-  const markDirty = () => {
+  const markDirty = (options={}) => {
     state.dirty = true;
     storeDraft();
     showSavedState(humanDecisionStatus(state.draft, true));
-    setStatus('');
     refreshHumanPreview();
     renderList();
+    autosave.edit(state.session,state.draft,options);
   };
-  const chooseVerdict = verdict => {
+  const chooseVerdict = (verdict, immediate=true) => {
     if (!state.draft || state.busy || state.session?.lockReason) return;
+    if(faceEditor.dirty){
+      if(!window.confirm('적용하지 않은 크기 변경을 취소하고 판단을 바꿀까요?'))return;
+      faceEditor.cancel();
+    }
     const key = draftKey(state.session.frame.timestamp_ns, state.selectedId);
     if (verdict === 'exclude') {
-      if (state.draft.verdict === 'exclude') return;
-      state.beforeExclude.set(key, { draft: structuredClone(state.draft), dirty: state.dirty });
+      if (state.draft.verdict === 'exclude' && !state.session.review.legacy_tab_only_ids?.includes(state.selectedId)) return;
+      if (state.draft.verdict !== 'exclude') state.beforeExclude.set(key, { draft: structuredClone(state.draft), dirty: state.dirty });
     } else state.beforeExclude.delete(key);
+    // A reason belongs to the active verdict, even before its debounced write finishes.
+    if (state.draft.verdict && state.draft.verdict !== verdict && ['hold','exclude'].includes(verdict)) {
+      state.draft.note=''; $('review-note').value='';
+    }
+    if (verdict==='confirm' || verdict==='exclude') {
+      const box=selection(); // These verdicts address the ORIGINAL; keep corrections only under a human edit.
+      Object.assign(state.draft,{category:box.category,center:[box.tx_m,box.ty_m,box.tz_m],size:[box.length_m,box.width_m,box.height_m],quaternion:[box.qw,box.qx,box.qy,box.qz]});
+      syncGeometryInputs();
+    }
     state.draft.verdict = verdict;
     $('exclude-help').hidden = verdict !== 'exclude';
     updateRecoveryControls(key);
     for (const button of document.querySelectorAll('[data-verdict]'))
       button.setAttribute('aria-pressed', String(button.dataset.verdict === verdict));
-    markDirty();
+    markDirty({immediate});
     refreshEvidence(); renderProjection();
     scheduleDraw();
   };
@@ -556,13 +598,14 @@ export function boot(fetch) {
     if (!state.session || state.busy || state.session.lockReason || state.draft?.verdict !== 'exclude') return;
     const key = draftKey(state.session.frame.timestamp_ns, state.selectedId);
     const previous = state.beforeExclude.get(key);
-    if (!previous) return;
+    if (!previous || autosave.active || !autosave.reset()) return;
     if (previous.dirty) state.localDrafts.set(key, previous.draft);
     else { state.localDrafts.delete(key); state.localBases.delete(key); }
     state.beforeExclude.delete(key);
     renderInspector(); renderList(); renderProjection(); scheduleDraw();
     $('verdict-exclude').focus({ preventScroll: true });
-    setStatus('제외하기 전 상태로 돌아왔어요. 새로 저장한 판단은 없습니다.');
+    if (state.dirty) autosave.edit(state.session,state.draft);
+    else setStatus('제외하기 전 상태로 돌아왔어요.');
   }
   function fillNumbers(container, values, part, labels) {
     const fragment = document.createDocumentFragment();
@@ -579,13 +622,38 @@ export function boot(fetch) {
     });
     container.replaceChildren(fragment);
   }
+  function applyFaceSize(key,size) {
+    const box=selection();
+    if(!box || !state.draft || state.busy || state.session.lockReason || excludedIds().has(box.track_uuid) ||
+      key!==draftKey(state.session.frame.timestamp_ns,box.track_uuid) || state.draft.id!==box.track_uuid ||
+      !Array.isArray(size) || size.length!==3 || !size.every(n=>Number.isFinite(n)&&n>=0.05&&n<=30))return;
+    const candidate={...state.draft,size:[...size],verdict:'correct'};
+    if(!humanProposal(box,candidate)){
+      if(!window.confirm('원래 상자와 같은 크기예요. 원본이 맞다는 ‘확인’으로 기록할까요?'))return;
+      chooseVerdict('confirm');return;
+    }
+    state.draft.size=candidate.size;
+    syncGeometryInputs();chooseVerdict('correct');
+  }
+  function syncGeometryInputs() {
+    if(!state.draft)return;
+    $('category').value=state.draft.category;
+    for(const input of $('advanced').querySelectorAll('input[data-part]')) {
+      const value=state.draft[input.dataset.part]?.[Number(input.dataset.index)];
+      input.value=Number.isFinite(value)?String(value):'';
+    }
+    const box=selection();
+    const rotated=!!box && state.draft.quaternion.some((n,i)=>n!==[box.qw,box.qx,box.qy,box.qz][i]);
+    $('edit-rotation').checked=rotated;$('rotation-fields').hidden=!rotated;
+  }
   function refreshHumanPreview() {
     updatePhotoAction();
     const box = selection();
     const proposal = humanProposal(box, state.draft);
     const card = $('human-proposal');
     card.hidden = !proposal;
-    card.textContent = proposal ? humanProposalSummary(box, state.draft, state.dirty) : '';
+    const old=state.session?.review.legacy_tab_only_ids?.includes(box?.track_uuid);
+    card.textContent = proposal ? humanProposalSummary(box,state.draft,state.dirty).replace(/^저장된/,old?'이전':'저장된') : '';
     $('canvas-target').hidden = !box || state.draft?.verdict === 'exclude';
     $('canvas-target').textContent = box ? `${box.name_ko || box.category} · ${shortId(box)}` +
       (proposal?.drawable ? ' · 점선: 내 수정안' : '') : '';
@@ -622,7 +690,9 @@ export function boot(fetch) {
     $('triage-label').textContent=triageTitle ? 'AI 제안 · '+triageTitle.replace(' (AI 제안)','') : 'AI 제안 없음';
     $('triage-reason').textContent = displayTriageReason(box);
     $('triage-label').parentElement.dataset.level = box.triage?.level || '';
-    showSavedState(state.dirty ? humanDecisionStatus(state.draft, true) : humanDecisionStatus(saved));
+    const legacy=state.session.review.legacy_tab_only_ids?.includes(box.track_uuid);
+    $('saved-state').dataset.phase=state.dirty?'incomplete':legacy?'legacy':saved?'saved':'idle';
+    showSavedState(state.dirty?'작성 중':legacy?'이전 입력 · 판단을 다시 누르면 저장':saved?'저장됨':'미검수');
     $('exclude-help').hidden = state.draft.verdict !== 'exclude';
     updateRecoveryControls(key);
     $('review-note').value = state.draft.note;
@@ -661,7 +731,7 @@ export function boot(fetch) {
       const mark = state.savedMarks.get(box.track_uuid);
       const pending = state.localDrafts.get(draftKey(state.session.frame.timestamp_ns, box.track_uuid));
       const saved = pending?.verdict === 'exclude' ? '제외 · 저장 전'
-        : pending ? (mark ? `${mark.label} · 변경 저장 전` : '저장 전') : mark?.label ?? '미검수';
+        : pending ? (mark ? `${mark.label} · 변경 저장 전` : '저장 전') : mark?.label ?? (state.session.review.legacy_tab_only_ids?.includes(box.track_uuid)?'이전 입력':'미검수');
       const symbol = pending?.verdict === 'exclude' ? '' : mark?.symbol || '';
       const label = `${box.name_ko || name}, ${name}, ${shortId(box)}, ${TRIAGE[box.triage?.level]?.label || '확인 필요'}, ${saved}`;
       if (button.getAttribute('aria-current') !== String(box.track_uuid === state.selectedId))
@@ -685,7 +755,7 @@ export function boot(fetch) {
     state.nextUnseen = nextUnreviewed(list, state.selectedId, state.savedMarks, hidden);
     const jump = $('next-unreviewed');
     jump.disabled = state.busy || !state.nextUnseen || Boolean(state.session?.lockReason);
-    jump.title = state.nextUnseen ? '현재 목록 안에서 저장 없이 이동' : '이 목록에서 이동할 다른 미검수 상자가 없습니다.';
+    jump.title = state.nextUnseen ? '현재 목록에서 다음 미검수 상자 보기' : '이 목록에서 이동할 다른 미검수 상자가 없습니다.';
     $('frame-source').textContent = state.session ? (state.synthetic ? '합성 연습' : 'AV2 Sensor') : '';
     $('frame-box-count').textContent = state.session ? `현재 프레임 상자 ${state.session.scene.publisher_boxes.length}개` : '';
     const counts = {red:0, orange:0, blue:0};
@@ -711,7 +781,8 @@ export function boot(fetch) {
     renderInspector(); renderList(); setStatus(state.session.lockReason || '', Boolean(state.session.lockReason));
     renderProjection();
     if (focus) focusSelected(); else scheduleDraw();
-    if (matchMedia('(max-width: 730px)').matches) {
+    // When the inspector is below the cloud, reveal the evidence rather than the masthead.
+    if (matchMedia('(max-width: 899px)').matches) {
       if (focus && revealOnMobile) $(excludedIds().has(id) ? 'inspector' : 'view-area').scrollIntoView({ block: 'start' });
     } else {
       const root=$('box-list'), row=root.querySelector('[aria-current="true"]');
@@ -921,7 +992,7 @@ export function boot(fetch) {
         : `${error.message} 원본·검수본을 확인한 뒤 다시 불러오세요.`);
     }
   }
-  async function loadQueue(index = 0) {
+  async function loadQueue(index = null) {
     storeDraft();
     const queue = ++state.queueSerial, serial = ++state.requestSerial;
     const current = () => queue === state.queueSerial && serial === state.requestSerial;
@@ -951,7 +1022,7 @@ export function boot(fetch) {
       $('model-note').textContent = data.model_note || 'AI의 검토 우선순위는 시범 규칙이며 승인이나 검증된 정확도가 아닙니다.';
       $('load-error').hidden = true;
       const target = linkedTarget(state.pendingLink, state.frames);
-      return loadFrame(target?.index ?? Math.min(index, state.frames.length - 1), { fromQueue: true, linkedId: target?.id });
+      return loadFrame(target?.index ?? (index===null ? resumeFrameIndex(state.frames) : Math.min(index, state.frames.length - 1)), { fromQueue: true, linkedId: target?.id });
     } catch (error) {
       if (!current()) return;
       state.frames = []; state.cameraIndex = null; state.cameraManifest?.abort(); state.cameraManifest = null;
@@ -961,47 +1032,83 @@ export function boot(fetch) {
       $('canvas-empty').textContent = '목록을 열 수 없습니다.';
     }
   }
-  async function save() {
-    if (!state.session || !state.draft || state.busy || state.session.lockReason) return;
-    const current = state.session;
-    const currentId = state.selectedId;
-    const serial = state.requestSerial;
-    const stillCurrent = () => state.requestSerial === serial && state.session === current;
-    // Keep the existing forward-only save order. The separate jump may wrap without saving.
-    const next = nextBoxId(current.scene.publisher_boxes, state.filter, currentId,
-      new Set([...excludedIds(), ...state.savedMarks.keys()]));
-    const previousRevision = current.review.revision;
-    setBusy(true); setStatus('저장 결과를 확인하는 중…');
-    try {
-      await saveAndVerify(current, state.draft, transport);
-      if (!stillCurrent()) return;
-      state.savedMarks = savedReviewMarks(current.frame.timestamp_ns, current.review);
-      scheduleDraw();
-      refreshCategorySummaryAfterSave(current);
-      rebaseVerifiedDraftBases(state.localDrafts, state.localBases, current, previousRevision);
-      state.localDrafts.delete(draftKey(current.frame.timestamp_ns, currentId));
-      state.localBases.delete(draftKey(current.frame.timestamp_ns, currentId));
-      state.beforeExclude.delete(draftKey(current.frame.timestamp_ns, currentId));
-      state.dirty = false;
-      setBusy(false);
-      if (next) { selectBox(next); setStatus('판정이 저장되었습니다. 다음 상자를 선택했습니다.'); }
-      else {
-        const nextFrame = nextFrameIndex(state.frames, state.frameIndex, state.filter);
-        if (nextFrame !== null) {
-          const opened = await loadFrame(nextFrame);
-          if (opened && opened === state.session && !opened.lockReason) setStatus('판정이 저장되었습니다. 다음 프레임을 열었습니다.');
-        } else { renderInspector(); renderList(); setStatus('판정이 저장되었습니다. 이 목록에서 이동할 다음 상자가 없습니다.'); }
-      }
-    } catch (error) {
-      if (!stillCurrent()) return;
-      setBusy(false);
-      setStatus(current.lockReason || error.message, true);
-      if (!current.lockReason && $('review-note').required && !state.draft.note.trim()) {
-        $('review-note').setAttribute('aria-invalid', 'true'); $('review-note').focus();
-      }
-      if (current.lockReason) setBusy(false);
-    }
+  function reportAutosave(phase, message) {
+    const failed=phase==='failed'||phase==='conflict';
+    const wasBlocked=!$('save-recovery').hidden;
+    $('saved-state').dataset.phase=phase;
+    showSavedState(failed?'저장하지 못했어요':phase==='incomplete'?'작성 중':message);
+    $('save-recovery').hidden=!failed;
+    $('open-saved-review').hidden=phase!=='conflict';
+    setStatus(failed ? (phase==='conflict'?'다른 창의 기록이 바뀌었어요. 내 입력은 그대로예요.':'입력은 그대로예요. 다시 시도해 주세요.')
+      : phase==='incomplete' ? readinessHint(message) : '',failed);
+    // Retry can verify the old write and return to a newer unfinished reason, not just to “saved”.
+    if(failed || wasBlocked || phase==='saved')setBusy(state.busy);
   }
+  function readinessHint(fallback) {
+    const d=state.draft;
+    if(!d?.verdict)return '판단을 고르면 기록돼요.';
+    if((d.verdict==='hold'||d.verdict==='exclude') && !d.note.trim())return '이유를 적으면 저장돼요.';
+    if(d.verdict==='correct' && !humanProposal(selection(),d))return '크기나 분류를 바꾸면 저장돼요. 원본이 맞다면 확인을 눌러 주세요.';
+    return fallback;
+  }
+  function recordVerified({session,draft,previousRevision,written,latest}) {
+    if(session!==state.session || draft.id!==state.selectedId)return;
+    if(written)rebaseVerifiedDraftBases(state.localDrafts,state.localBases,session,previousRevision);
+    state.savedMarks=savedReviewMarks(session.frame.timestamp_ns,session.review);
+    if(latest) {
+      const key=draftKey(session.frame.timestamp_ns,draft.id);
+      state.localDrafts.delete(key);state.localBases.delete(key);state.beforeExclude.delete(key);
+      state.dirty=false;
+      // Don't rebuild the text/number inputs here: a verified autosave must not steal the caret or close a disclosure.
+      state.draft=draftFor(session,draft.id);
+      if(state.draft.verdict==='exclude'){$('undo-exclude').hidden=true;$('saved-exclude-hint').hidden=false;}
+    }
+    refreshHumanPreview();refreshEvidence();renderProjection();renderList();scheduleDraw();
+    if(written)refreshCategorySummaryAfterSave(session);
+  }
+  // The latest navigation request wins. Never let an earlier success release a newer edit.
+  async function leave(action) {
+    const serial=++navSerial;
+    if(autosave.blocked)return;
+    if(faceEditor?.dirty){
+      if(!window.confirm('아직 적용하지 않은 상자 크기가 있어요. 이 변경을 취소하고 이동할까요?'))return;
+      faceEditor.cancel();
+    }
+    if(autosave.active && !await autosave.flush())return;
+    if(serial!==navSerial || autosave.blocked || !autosave.reset())return;
+    composing=false;
+    return action(); // An incomplete form stays in its own per-ID draft until revisited.
+  }
+  function next() {
+    const session=state.session;
+    if(!session || state.busy || session.lockReason)return;
+    const id=nextBoxId(session.scene.publisher_boxes,state.filter,state.selectedId,new Set([...excludedIds(),...state.savedMarks.keys()]));
+    if(id){selectBox(id);return;}
+    const index=nextFrameIndex(state.frames,state.frameIndex,state.filter);
+    if(index!==null){void loadFrame(index);return;}
+    if(state.nextUnseen){selectBox(state.nextUnseen);return;}
+    setStatus('이 목록에 더 이동할 상자가 없어요.');
+  }
+  $('face-save-retry').addEventListener('click',()=>{
+    if(!autosave.blocked)return;
+    $('save-recovery').scrollIntoView({block:'center'});$('retry-save').focus({preventScroll:true});
+  });
+  $('retry-save').addEventListener('click',async()=>{
+    if(!autosave.blocked)return;
+    $('retry-save').disabled=true;
+    try {await autosave.retry();} finally {$('retry-save').disabled=false;}
+  });
+  $('open-saved-review').addEventListener('click',()=>{
+    if(!autosave.blocked || !state.session || !window.confirm('이 상자의 저장되지 않은 입력을 버리고, 먼저 저장된 기록을 열까요?'))return;
+    if(!autosave.abandon())return;
+    const key=draftKey(state.session.frame.timestamp_ns,state.selectedId),id=state.selectedId;
+    state.localDrafts.delete(key);state.localBases.delete(key);state.beforeExclude.delete(key);state.dirty=false;
+    $('save-recovery').hidden=true;void loadFrame(state.frameIndex,{linkedId:id});
+  });
+  window.addEventListener('beforeunload',event=>{
+    if(state.localDrafts.size || autosave.active || faceEditor?.dirty){event.preventDefault();event.returnValue='';}
+  });
+  document.addEventListener('visibilitychange',()=>{if(document.hidden && autosave.active)void autosave.flush();});
   function setMode(mode) {
     state.mode = mode;
     $('mode-pan').setAttribute('aria-pressed', String(mode === 'pan'));
@@ -1012,20 +1119,19 @@ export function boot(fetch) {
     $('category').append(option);
   }
   document.querySelectorAll('[data-filter]').forEach(button =>
-    button.addEventListener('click', () => setFilter(button.dataset.filter)));
+    button.addEventListener('click', () => leave(()=>setFilter(button.dataset.filter))));
   for (const button of quickColors) button.addEventListener('click', () => {
     if (state.busy || !state.session) return;
     const level = button.dataset.quickFilter;
     showWorklist(true);
-    setFilter(state.filter === level ? 'all' : level);
+    void leave(()=>setFilter(state.filter === level ? 'all' : level));
   });
   document.querySelectorAll('[data-verdict]').forEach(button =>
     button.addEventListener('click', () => chooseVerdict(button.dataset.verdict)));
   $('undo-exclude').addEventListener('click', undoExclusion);
   $('next-unreviewed').addEventListener('click', () => {
     if (state.busy || !state.session || state.session.lockReason || !state.nextUnseen) return;
-    selectBox(state.nextUnseen);
-    $('selected-heading').focus({preventScroll:true});
+    void leave(()=>{if(state.nextUnseen)selectBox(state.nextUnseen);$('selected-heading').focus({preventScroll:true});});
   });
   $('find-excluded').addEventListener('click', () => {
     if (state.busy || !state.session) return;
@@ -1033,29 +1139,32 @@ export function boot(fetch) {
     const list = visibleBoxes(state.session.scene.publisher_boxes, 'all').filter(box => hidden.has(box.track_uuid));
     if (!list.length) return;
     const next = list[(list.findIndex(box => box.track_uuid === state.selectedId) + 1) % list.length].track_uuid;
-    if (!filtered().some(box => box.track_uuid === next)) setFilter('all');
-    selectBox(next, true, false);
-    $('selected-heading').focus();
+    void leave(()=>{if (!filtered().some(box => box.track_uuid === next)) setFilter('all');
+      selectBox(next,true,false);$('selected-heading').focus();});
   });
   $('box-list').addEventListener('click', event => {
-    const button = event.target.closest('[data-id]'); if (button) selectBox(button.dataset.id, true, event.detail !== 0);
+    const button = event.target.closest('[data-id]'); if (button) void leave(()=>selectBox(button.dataset.id,true,event.detail!==0));
   });
   $('review-note').addEventListener('input', event => {
     if (!state.draft || state.busy || state.session?.lockReason) return;
     state.draft.note = event.target.value;
     if (state.draft.note.trim()) event.target.removeAttribute('aria-invalid');
-    markDirty();
+    markDirty({composing:composing || event.isComposing});
   });
+  $('review-note').addEventListener('compositionstart',()=>{composing=true;if(state.dirty)autosave.edit(state.session,state.draft,{composing:true});});
+  $('review-note').addEventListener('compositionend',event=>{composing=false;if(!state.draft || state.busy || state.session?.lockReason)return;state.draft.note=event.target.value;markDirty();});
+  $('review-note').addEventListener('blur',()=>{if(!composing && autosave.active)void autosave.flush();});
   $('advanced').addEventListener('input', event => {
     if (!state.draft || state.busy || state.session?.lockReason) return;
     const target = event.target;
     if (target.id === 'category') state.draft.category = target.value;
     else if (target.dataset.part) state.draft[target.dataset.part][Number(target.dataset.index)] = target.valueAsNumber;
     else return;
-    if (state.draft.verdict !== 'hold') chooseVerdict('correct');
-    else markDirty();
+    if (!['hold','correct'].includes(state.draft.verdict)) chooseVerdict('correct',false);
+    else {markDirty();refreshEvidence();}
     scheduleDraw();
   });
+  $('advanced').addEventListener('change',()=>{if(autosave.active)void autosave.flush();});
   $('edit-rotation').addEventListener('change', event => {
     if (!state.draft || !selection()) return;
     $('rotation-fields').hidden = !event.target.checked;
@@ -1067,11 +1176,11 @@ export function boot(fetch) {
       scheduleDraw();
     }
   });
-  $('save-next').addEventListener('click', save);
-  $('frame-picker').addEventListener('change', event => loadFrame(Number(event.target.value)));
-  $('frame-prev').addEventListener('click', () => loadFrame(state.frameIndex - 1));
-  $('frame-next').addEventListener('click', () => loadFrame(state.frameIndex + 1));
-  $('retry').addEventListener('click', () => loadQueue(state.frameIndex));
+  $('save-next').addEventListener('click',()=>leave(next));
+  $('frame-picker').addEventListener('change',event=>{const index=Number(event.target.value);event.target.value=String(state.frameIndex);void leave(()=>loadFrame(index));});
+  $('frame-prev').addEventListener('click',()=>leave(()=>loadFrame(state.frameIndex-1)));
+  $('frame-next').addEventListener('click',()=>leave(()=>loadFrame(state.frameIndex+1)));
+  $('retry').addEventListener('click',()=>leave(()=>loadQueue(state.frameIndex)));
   $('focus-selected').addEventListener('click', focusSelected);
   $('show-overview').addEventListener('click', overview);
   $('camera-expand').addEventListener('click', () => {
@@ -1143,8 +1252,8 @@ export function boot(fetch) {
     const x = event.clientX - rect.left, y = event.clientY - rect.top;
     const id = pickBoxAt(x, y, event.pointerType, state.hits, state.faces);
     if (id && !state.busy && !excludedIds().has(id)) {
-      if (!filtered().some(box => box.track_uuid === id)) setFilter('all');
-      selectBox(id, false);
+      void leave(()=>{if (!filtered().some(box => box.track_uuid === id)) setFilter('all');
+        selectBox(id,false);});
     }
   };
   canvas.addEventListener('pointerup', endPointer);

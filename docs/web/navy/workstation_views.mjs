@@ -1,10 +1,13 @@
-import { INK, sourceOutline } from './mira_render.mjs?v=public4';
+import { INK, sourceOutline } from './mira_render.mjs?v=public8';
 
 // Publisher length/width/height, in metres. Front presents −Y on the right, with +Z still up.
 const AXES = { top: [0,1,1], front: [1,2,-1], side: [0,2,1] };
-function fitScale(face,crop,w,h) {
+function fitScale(face,crop,w,h,overlay) {
   const [a,b]=AXES[face],space=[.75,.65,.45];
-  const span=i=>2*(crop.half[i]+Math.max(crop.margin,space[i]));
+  // Preserve the usual source fit unless a correction would be clipped. A drag
+  // passes its pointer-down scale, so a moving edge never chases a moving lens.
+  const span=i=>2*Math.max(crop.half[i]+Math.max(crop.margin,space[i]),
+    ...(overlay?.corners??[]).map(p=>Math.abs(p[i])));
   return Math.min((w-2*Math.min(15,w*.08))/span(a),(h-2*Math.min(9,h*.1))/span(b));
 }
 // Four-argument callers map positive mathematical axes; a viewer can specify its handedness and shared scale.
@@ -37,7 +40,25 @@ export function createFocusLayer(load,crop,changed) {
 }
 
 const tile=(canvas,face)=>({canvas,face,rect:canvas.getBoundingClientRect()});
-function paintTile({canvas,face,rect:{width:w,height:h}},crop,excluded,level,commonScale) {
+// The orthographic silhouette of a cuboid is the convex hull of its projected
+// vertices. Its axis-aligned envelope is not a truthful outline after a rotation.
+function silhouette(points) {
+  const ordered=[...points].sort((a,b)=>a[0]-b[0] || a[1]-b[1]);
+  function chain(vertices) {
+    const out=[];
+    for(const p of vertices){
+      while(out.length>1){
+        const a=out.at(-2),b=out.at(-1);
+        if((b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0])>0)break;
+        out.pop();
+      }
+      out.push(p);
+    }
+    out.pop();return out;
+  }
+  return [...chain(ordered),...chain(ordered.reverse())];
+}
+function paintTile({canvas,face,rect:{width:w,height:h}},crop,excluded,level,commonScale,overlay,editing) {
   const ctx=canvas.getContext('2d');if(!ctx||w<16||h<16)return;
   const dpr=Math.min(globalThis.devicePixelRatio||1,2);
   if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){
@@ -45,7 +66,7 @@ function paintTile({canvas,face,rect:{width:w,height:h}},crop,excluded,level,com
   }
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=INK.navy;ctx.fillRect(0,0,w,h);
   if(!crop)return;
-  const {mapRow,box}=projectionPlan(face,crop,w,h,commonScale,AXES[face][2]);
+  const {mapRow,map,box,axes,scale}=projectionPlan(face,crop,w,h,commonScale,AXES[face][2]);
   // Darker context first; each measured row appears once, never filled into a surface.
   for(const inside of [false,true]) {
     ctx.fillStyle=excluded?INK.bare:inside?INK.inside:INK.shell;
@@ -54,15 +75,43 @@ function paintTile({canvas,face,rect:{width:w,height:h}},crop,excluded,level,com
       const [x,y]=mapRow(p);ctx.fillRect(x-size/2,y-size/2,size,size);
     }
   }
-  if(!excluded){ctx.strokeStyle=sourceOutline(level);ctx.lineWidth=1;ctx.strokeRect(...box);}
+  if(excluded)return;
+  ctx.strokeStyle=sourceOutline(level);ctx.lineWidth=1;ctx.strokeRect(...box);
+  if(!overlay)return;
+  const points=overlay.corners.map(map), xs=points.map(p=>p[0]), ys=points.map(p=>p[1]);
+  const l=Math.min(...xs),t=Math.min(...ys),r=Math.max(...xs),b=Math.max(...ys);
+  ctx.strokeStyle='#75edcf';ctx.lineWidth=2;ctx.setLineDash([6,4]);
+  if(overlay.aligned)ctx.strokeRect(l,t,r-l,b-t);
+  else {
+    const [first,...rest]=silhouette(points);ctx.beginPath();ctx.moveTo(...first);
+    for(const p of rest)ctx.lineTo(...p);
+    ctx.closePath();ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  if(!editing || !overlay.aligned)return;
+  // Each edge moves one local dimension, symmetrically about the current HUMAN centre.
+  const edges=[{screen:0,at:l,lo:t,hi:b,sign:-1},{screen:0,at:r,lo:t,hi:b,sign:1},
+    {screen:1,at:t,lo:l,hi:r,sign:-1},{screen:1,at:b,lo:l,hi:r,sign:1}];
+  for(const edge of edges){
+    edge.axis=axes[edge.screen];const mid=(edge.lo+edge.hi)/2;
+    const x=edge.screen?mid:edge.at,y=edge.screen?edge.at:mid;
+    ctx.fillStyle='#183648';ctx.fillRect(x-4,y-4,8,8);
+    ctx.fillStyle='#9bffe3';ctx.fillRect(x-2.75,y-2.75,5.5,5.5);
+  }
+  return {edges,scale};
 }
 export function paintFace(canvas,face,crop,excluded=false,level) {
   paintTile(tile(canvas,face),crop,excluded,level);
 }
-export function paintFaces(canvases,crop,excluded,level) {
+export function paintFaces(canvases,crop,excluded,level,{overlay,editing=false,fixedScale}={}) {
   const tiles=canvases.map(c=>tile(c,c.dataset.face)).filter(t=>t.rect.width>=16&&t.rect.height>=16);
-  const scale=crop?Math.min(...tiles.map(t=>fitScale(t.face,crop,t.rect.width,t.rect.height))):undefined;
-  for(const t of tiles)paintTile(t,crop,excluded,level,scale);
+  const scale=fixedScale??(crop?Math.min(...tiles.map(t=>fitScale(t.face,crop,t.rect.width,t.rect.height,excluded?null:overlay))):undefined);
+  const hits=new Map();
+  for(const t of tiles){
+    const view=paintTile(t,crop,excluded,level,scale,overlay,editing);
+    if(view)hits.set(t.canvas,view);
+  }
+  return hits;
 }
 // Keep the projected target plus some context. Crop bounds never extend beyond the verified image.
 // When the target fills an entire image axis, paint with letterboxing rather than stretching.

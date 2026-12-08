@@ -21,9 +21,15 @@ export async function checkColorControls(page, url, seed, {anchor = false, inter
       const key = r>105 && r-g>29 && b-g>2 ? 'red' : r>100 && r-g>18 && g-b>16 ? 'orange' : b>127 && b-g>24 && g-r>17 ? 'blue' : null;
       if(key){ink[key]++; const offset=i/4,x=offset%cv.width,y=Math.floor(offset/cv.width);left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);}
     }
+    const list=document.querySelector('#box-list'), head=list.querySelector('[data-id]');
+    const box=list.getBoundingClientRect(), r=head?.getBoundingClientRect();
+    const leftClip=box.left+list.clientLeft, topClip=box.top+list.clientTop;
+    const firstRowVisible=!!head && inView(head) && r.left>=leftClip-1 && r.top>=topClip-1
+      && r.right<=leftClip+list.clientWidth+1 && r.bottom<=topClip+list.clientHeight+1;
     return { viewport:[innerWidth,innerHeight], cloud:[cv.width,cv.height], ink, bounds:[left,top,right,bottom],
       legends:buttons.map(b=>({level:b.dataset.quickFilter,visible:inView(b),text:b.innerText,count:b.querySelector('[data-level-count]')?.textContent})),
       rowsVisible:[...document.querySelectorAll('.filters [data-filter]')].filter(inView).map(b=>b.dataset.filter),
+      firstRowVisible,
       expanded:document.querySelector('#worklist-toggle').getAttribute('aria-expanded'),
       track:document.querySelector('#object-views').dataset.box, inside:document.querySelector('#object-views').dataset.inside,
       overview:document.querySelector('#show-overview').getAttribute('aria-pressed'), active:document.querySelector('[data-filter][aria-pressed=true]')?.dataset.filter,
@@ -34,7 +40,7 @@ export async function checkColorControls(page, url, seed, {anchor = false, inter
   ensure(first.legends.length===3 && levels.every((l,i)=>first.legends[i].level===l && first.legends[i].count===`${seed[l].length}개`),'missing or wrong frame color controls');
   ensure(!first.overflow && first.overview==='true' && first.track===seed.track && first.active===seed.active,'incorrect opening view, selection or overflow');
   if(!anchor)ensure(first.legends.every(b=>b.visible),'three touch-sized color controls must be on the first screen without scrolling');
-  else ensure(first.expanded==='true' && levels.every(l=>first.rowsVisible.includes(l)),'worklist anchor must land on an open color filter list');
+  else ensure(first.expanded==='true' && first.firstRowVisible && levels.every(l=>first.rowsVisible.includes(l)),'worklist anchor must show its filters and unclipped first row');
   ensure(levels.every(l=>first.ink[l]>=25) && first.bounds[2]-first.bounds[0] > Math.min(...first.cloud)*.57,'actual colored boxes not legible in the canvas');
   if(screenshot)await page.screenshot({path:screenshot});
   if(interact){

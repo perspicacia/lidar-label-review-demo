@@ -1,4 +1,4 @@
-import { CATEGORIES } from './triage_core.mjs';
+import { CATEGORIES } from './triage_core.mjs?v=public8';
 
 const NAMES = new Map(CATEGORIES);
 const VERDICTS = new Set(['confirm', 'correct', 'hold', 'exclude']);
@@ -51,6 +51,7 @@ export function summarizeCategories(index, reviewsByFrame, frameId = null, model
         throw new Error('사람 검수 기록의 판정 또는 분류가 올바르지 않습니다.');
       decisions.set(decision.id, decision);
     }
+    for(const id of review.legacy_tab_only_ids??[]) {if(!decisions.delete(id))throw new Error('이전 입력의 상자를 확인할 수 없습니다.');}
     total += frame.boxes.length;
     recorded += decisions.size;
     for (const box of frame.boxes) {

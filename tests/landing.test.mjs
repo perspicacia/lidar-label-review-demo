@@ -9,6 +9,8 @@ test('the project URL itself opens the operable workspace without presentation l
  assert.match(html,/<script type="module" src="\.\/web\/navy\/pages_entry\.mjs\?v=public\d+"><\/script>/);
  for(const doc of [html,await text('web/navy/index.html')]){
   assert.doesNotMatch(doc,/href="[^"<>]*(?:\.pdf|\.pptx|presentation\/)|>발표 자료<\/a>/i);
-  assert.match(doc,/이 탭에만 저장 · 서버 전송 없음/);
+  assert.doesNotMatch(doc,/storage-scope|class="demo-note"|저장하고 다음/);
+  assert.match(doc,/<button id="save-next"[^>]*>다음(?: 상자)?<\/button>/);
+  assert.match(doc,/<button id="retry-save"[^>]*>다시 시도<\/button>/);
  }
 });

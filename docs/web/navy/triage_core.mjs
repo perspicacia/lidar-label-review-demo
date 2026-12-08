@@ -156,6 +156,9 @@ export function createSession(frame, scene, review = null) {
     if (!SAVED_MARKS.has(decision.verdict)) throw new Error('저장된 사람 판정을 확인할 수 없습니다.');
     ids.add(decision.id);
   }
+  if(record.legacy_tab_only_ids!==undefined && (!Array.isArray(record.legacy_tab_only_ids) ||
+    new Set(record.legacy_tab_only_ids).size!==record.legacy_tab_only_ids.length || record.legacy_tab_only_ids.some(id=>!ids.has(id))))
+    throw new Error('이전 입력의 상자를 확인할 수 없습니다.');
   return { frame, scene, review: structuredClone(record) };
 }
 
@@ -195,7 +198,8 @@ const SAVED_MARKS = new Map([
 export function savedReviewMarks(frame, review) {
   const marks = new Map();
   if (!review || review.frame !== frame) return marks;
-  for (const d of review.decisions) if (SAVED_MARKS.has(d.verdict)) marks.set(d.id, SAVED_MARKS.get(d.verdict));
+  const old=new Set(review.legacy_tab_only_ids??[]);
+  for (const d of review.decisions) if (!old.has(d.id) && SAVED_MARKS.has(d.verdict)) marks.set(d.id, SAVED_MARKS.get(d.verdict));
   return marks;
 }
 
@@ -315,7 +319,7 @@ export function validateDecision(session, draft) {
     center: [...draft.center], size: [...draft.size], quaternion: [...draft.quaternion], note: draft.note };
 }
 
-function sameDecision(a, b) {
+export function sameDecision(a, b) {
   return a?.id === b.id && a.verdict === b.verdict && a.category === b.category &&
     a.note === b.note && arraysEqual(a.center, b.center) && arraysEqual(a.size, b.size) &&
     arraysEqual(a.quaternion, b.quaternion);
@@ -333,7 +337,7 @@ export async function saveAndVerify(session, draft, transport) {
   const previousDecisions = session.review.decisions.filter(item => item.id !== decision.id);
   const check = record => {
     const inspected = createSession(session.frame, session.scene, record);
-    if (inspected.review.revision !== expectedRevision ||
+    if (inspected.review.legacy_tab_only_ids?.includes(decision.id) || inspected.review.revision !== expectedRevision ||
         inspected.review.decisions.length !== previousDecisions.length + 1 ||
         !sameDecision(inspected.review.decisions.find(item => item.id === decision.id), decision) ||
         previousDecisions.some(item => !sameDecision(
