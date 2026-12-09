@@ -52,7 +52,7 @@ test('a partial shell, including either missing halo path, recovers once instead
   try {
     for(const missing of ['scene-locator','locator-halo','locator-brackets-under','locator-leader-under','locator-brackets',
       'locator-leader','locator-pin','canvas-target','locator-mode','locator-name','locator-id','locator-outside',
-      'face-locate','return-to-size','face-edit-apply','retry-save','scene-photo','scene-photo-toggle',
+      'face-locate','return-to-size','face-edit-apply','face-step-side','face-side-shrink','face-side-grow','retry-save','scene-photo','scene-photo-toggle',
       'scene-photo-content','photo-thumb','camera-reference','camera-preview','camera-detail','camera-expand','photo-placeholder','camera-status','photo-evidence',
       'camera-resize','camera-size-controls','camera-size-smaller','camera-size-larger','camera-size-reset','data-photo-edge','camera-size-shorter','camera-size-taller','face-display','face-details',
       'review-workspace','workspace-divider','rail-size-options','rail-narrower','rail-default','rail-wider',

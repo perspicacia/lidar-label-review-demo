@@ -19,6 +19,10 @@ test('both entries expose the same explicit size editor and axis-specific keyboa
   assert.match(root, /id="face-edit-apply"[^>]*aria-describedby="face-size-hint"/);
   assert.match(root, /원본 상자/);
   assert.match(root, /내 수정안/);
+  const menu=root.match(/<select\b[^>]*id="face-step-side"[^>]*>([\s\S]*?)<\/select>/)?.[1];
+  assert.deepEqual([...menu.matchAll(/<option\s+value="([^"]+)"/g)].map(m=>m[1]),['height:-1','height:1','length:1','length:-1','width:1','width:-1']);
+  assert.match(menu,/<option\s+value="height:-1"[^>]*selected[^>]*>아랫면</);
+  for(const id of ['face-side-shrink','face-side-grow'])assert.match(root,new RegExp(`<button(?=[^>]*type="button")(?=[^>]*id="${id}")[^>]*>`));
   for (const [axis, name] of [['length','길이'], ['width','너비'], ['height','높이']]) {
     for (const [step, verb] of [[-1,'줄이기'],[1,'늘리기']]) {
       const button = root.match(new RegExp(`<button[^>]+data-size-axis="${axis}"[^>]*data-size-step="${step}"[^>]*>`))?.[0];
@@ -88,6 +92,8 @@ async function fixture(overrides={},asCollection=cs=>cs,onPreviewChange=undefine
     for(const [,prop,key] of tag.matchAll(/\sdata-size-(axis|step|value)="([^"]+)"/g))el.dataset['size'+prop[0].toUpperCase()+prop.slice(1)]=key;
     el.hidden=/\shidden\b/.test(tag);el.disabled=/\sdisabled\b/.test(tag);controls.push(el);
   }
+  const options=section.match(/<select\b[^>]*id="face-step-side"[^>]*>([\s\S]*?)<\/select>/)[1];
+  ids.get('face-step-side').value=options.match(/<option\s+value="([^"]+)"[^>]*\bselected\b/)[1];
   root.querySelector=sel=>{const el=ids.get(sel.slice(1));assert.ok(el,`missing ${sel}`);return el;};
   root.querySelectorAll=sel=>({ '[data-size-step]':controls.filter(e=>e.dataset.sizeStep), '[data-size-value]':controls.filter(e=>e.dataset.sizeValue) })[sel];
   const cs=canvases(), applied=[], editor=createFaceResizeEditor({root,canvases:asCollection(cs),onPreviewChange,onApply:(...args)=>applied.push(args)});
@@ -132,15 +138,48 @@ test('editing and ± change only the local preview; Apply emits one frame-scoped
 function pointer(c,type,x,y,extra={}) {
   return c.send(type,{pointerId:7,pointerType:'mouse',isPrimary:true,button:0,clientX:c.rect.left+x,clientY:c.rect.top+y,...extra});
 }
+function edgePoint(c,edge) {
+  const [l,t,w,h]=dashed(c).rect;
+  return {left:[l,t+h*.4],right:[l+w,t+h*.4],top:[l+w*.4,t],bottom:[l+w*.4,t+h]}[edge];
+}
+test('each painted edge moves its physical face 1:1 and leaves the opposite face fixed in world coordinates',async t=>{
+  const box={...source,qw:.5,qx:.5,qy:.5,qz:.5}; // local X→world Y, Y→Z, Z→X
+  const draft={...originalDraft(),center:[.12,-.18,.2],quaternion:Array(4).fill(-.499)};
+  const worldAxes=[[0,1,0],[0,0,1],[1,0,0]];
+  for(const [face,horizontal,vertical,rightSide] of [[0,0,1,1],[1,1,2,-1],[2,0,2,1]]){
+    for(const [edge,screen,out,axis,side] of [['left',0,-1,horizontal,-rightSide],['right',0,1,horizontal,rightSide],
+      ['top',1,-1,vertical,1],['bottom',1,1,vertical,-1]])await t.test(`${['top','front','side'][face]} ${edge}`,async()=>{
+      const seen=[],f=await fixture({source:box,crop:makeCrop(box),draft},cs=>cs,p=>seen.push(p)),c=f.cs[face];
+      f.$('face-edit-start').send('click');const originals=f.cs.map(tile=>[solid(tile),dots(tile)]);
+      assert.ok(originals.every(([,points])=>points.length));
+      const start=edgePoint(c,edge),end=[...start],before=dashed(c).rect,scale=solid(f.cs[0]).rect[2]/draft.size[0];
+      const travel=side*.2375;end[screen]+=out*scale*travel; // exercise both growing and shrinking, including sub-centimetres
+      const input={pointerType:face===1?'touch':'mouse'};pointer(c,'pointerdown',...start,input);
+      const select=f.$('face-step-side');assert.equal(select.value,`${['length','width','height'][axis]}:${side}`);
+      assert.equal(select.disabled,true);assert.equal(f.$('face-side-grow').disabled,true);
+      pointer(c,'pointermove',...end,input);
+      const shown=dashed(c).rect, fixed=(rect)=>rect[screen]+(out<0?rect[screen+2]:0);
+      nearly(fixed(shown),fixed(before));nearly(shown[screen+2]-before[screen+2],travel*scale);
+      assert.deepEqual(f.cs.map(tile=>[solid(tile),dots(tile)]),originals);
+      const snapshot=seen.at(-1);assert.equal(snapshot.key,f.model.key);
+      const normal=worldAxes[axis].map(v=>v*side);
+      snapshot.size.forEach((n,i)=>nearly(n,draft.size[i]+(i===axis?travel:0)));
+      snapshot.center.forEach((n,i)=>nearly(n-normal[i]*snapshot.size[axis]/2,draft.center[i]-normal[i]*draft.size[axis]/2));
+      assert.ok(Object.isFrozen(snapshot.center));assert.deepEqual(f.applied,[]);
+      pointer(c,'pointerup',...end,input);f.$('face-edit-apply').send('click');
+      assert.deepEqual(f.applied,[[f.model.key,snapshot.size,snapshot.center]]);assert.equal(seen.at(-1),null);
+    });
+  }
+});
 // Distance is measured from the grabbed edge, not from the centre of a displaced touch.
 for(const [face,edge,axis,change] of [[0,'right',0,.4],[0,'top',1,-.4],[1,'left',1,.4],[1,'bottom',2,-.4],[2,'left',0,-.4],[2,'top',2,.4]]) {
-  test(`drag ${['top','front','side'][face]} ${edge}: only axis ${axis} changes, symmetrically about its centre`,async()=>{
+  test(`Shift-drag ${['top','front','side'][face]} ${edge}: only axis ${axis} changes, symmetrically about its centre`,async()=>{
     const {$,cs,editor,applied,model}=await fixture(), c=cs[face];
     $('face-edit-start').send('click');const originals=cs.map(c=>({line:solid(c),dots:dots(c)}));
     const [l,t,w,h]=dashed(c).rect, dir={left:[-1,0],right:[1,0],top:[0,-1],bottom:[0,1]}[edge];
     const x=dir[0] ? l+(dir[0]>0?w:0) : l+w*.36, y=dir[1] ? t+(dir[1]>0?h:0) : t+h*.36;
     const scale=solid(cs[0]).rect[2]/4;
-    pointer(c,'pointerdown',x,y);assert.ok(c.hasPointerCapture(7),'grab the selected edge, not just its midpoint');
+    pointer(c,'pointerdown',x,y,{shiftKey:true});assert.ok(c.hasPointerCapture(7),'grab the selected edge, not just its midpoint');
     pointer(c,'pointermove',x+dir[0]*change*scale/2,y+dir[1]*change*scale/2);
     assert.equal(editor.dirty,true);assert.equal(applied.length,0);assert.equal($('face-edit-apply').disabled,true);
     for(const [i,tile] of cs.entries()) {
@@ -150,7 +189,7 @@ for(const [face,edge,axis,change] of [[0,'right',0,.4],[0,'top',1,-.4],[1,'left'
     pointer(c,'pointerup',x+dir[0]*change*scale/2,y+dir[1]*change*scale/2);
     assert.equal(c.hasPointerCapture(7),false);assert.deepEqual(applied,[]);
     $('face-edit-apply').send('click');
-    assert.equal(applied[0][0],model.key);const expected=[4,2,1.5];expected[axis]+=change;
+    assert.equal(applied[0].length,2);assert.equal(applied[0][0],model.key);const expected=[4,2,1.5];expected[axis]+=change;
     applied[0][1].forEach((v,i)=>nearly(v,expected[i]));
   });
 }
@@ -166,7 +205,7 @@ test('a moved human centre is projected into the original rotated sensor box axe
     const [x,y,w,h]=human.rect;nearly(x+w/2,cs[i].rect.width/2+u*scale);nearly(y+h/2,cs[i].rect.height/2-v*scale);
   }
   $('face-edit-start').send('click');const c=cs[0],[x,y,w,h]=dashed(c).rect;
-  pointer(c,'pointerdown',x+w,y+h/2);pointer(c,'pointerup',x+w+scale/2,y+h/2);$('face-edit-apply').send('click');
+  pointer(c,'pointerdown',x+w,y+h/2,{shiftKey:true});pointer(c,'pointerup',x+w+scale/2,y+h/2);$('face-edit-apply').send('click');
   assert.deepEqual(applied[0][1],[5,2,1.5]);assert.deepEqual(draft.center,[.25,.4,.15]);assert.deepEqual(draft.quaternion,[-q,0,0,-q]);
 });
 
@@ -190,6 +229,93 @@ test('a rotated and tilted human box shows its actual silhouette; only the expli
   $('face-edit-start').send('click');assert.equal(root.dataset.faceDraggable,'false');assert.match($('face-size-hint').textContent,/회전.*[+＋]/);
   const c=cs[0],[x,y]=dashed(c).path[0];pointer(c,'pointerdown',x,y);pointer(c,'pointerup',x+40,y);assert.equal(editor.dirty,false);
   step('height',1).send('click');$('face-edit-apply').send('click');assert.deepEqual(applied[0][1],[4,2,1.6]);
+});
+
+test('the six selectable faces step along the human box axes even when the rotated silhouette is not draggable',async()=>{
+  const yaw=.65,roll=-.55, cy=Math.cos(yaw/2),sy=Math.sin(yaw/2),cr=Math.cos(roll/2),sr=Math.sin(roll/2);
+  const draft={...originalDraft(),center:[.17,-.23,.29],quaternion:[cy*cr,cy*sr,sy*sr,sy*cr].map(n=>n*.997)};
+  const rotate=([x,y,z])=>{
+    const ry=y*Math.cos(roll)-z*Math.sin(roll);
+    return [x*Math.cos(yaw)-ry*Math.sin(yaw),x*Math.sin(yaw)+ry*Math.cos(yaw),y*Math.sin(roll)+z*Math.cos(roll)];
+  };
+  for(const [axis,name] of ['length','width','height'].entries())for(const side of [-1,1])for(const step of [-1,1]){
+    const seen=[],f=await fixture({draft},cs=>cs,p=>seen.push(p)),select=f.$('face-step-side'),button=f.$(step<0?'face-side-shrink':'face-side-grow');
+    assert.ok(button.disabled);f.$('face-edit-start').send('click');assert.equal(select.value,'height:-1');
+    assert.equal(f.root.dataset.faceDraggable,'false');assert.ok(f.cs.every(c=>dashed(c).path));
+    select.value=`${name}:${side}`;select.send('change');assert.equal(f.editor.dirty,false);assert.equal(seen.length,1);
+    button.send('click');assert.equal(f.editor.dirty,true);const preview=seen.at(-1), delta=step*.1;
+    preview.size.forEach((n,i)=>nearly(n,draft.size[i]+(i===axis?delta:0)));
+    const normal=rotate([0,1,2].map(i=>i===axis?side:0));
+    const oldCorners=axisCorners(draft.size),newCorners=axisCorners(preview.size);
+    for(const [k,corner] of oldCorners.entries()){
+      const moved=Math.sign(corner[axis])===side,oldWorld=rotate(corner),newWorld=rotate(newCorners[k]);
+      for(let j=0;j<3;j++)nearly(preview.center[j]+newWorld[j],draft.center[j]+oldWorld[j]+(moved?delta*normal[j]:0));
+    }
+    assert.ok(f.cs.every(c=>dashed(c).path));assert.deepEqual(f.applied,[]);
+    f.$('face-edit-apply').send('click');assert.deepEqual(f.applied,[[f.model.key,preview.size,preview.center]]);
+  }
+});
+
+function sideStep(f,choice,sign) {
+  const select=f.$('face-step-side');select.value=choice;select.send('change');
+  f.$(sign>0?'face-side-grow':'face-side-shrink').send('click');
+}
+test('moving opposite faces in the same direction is a center-only preview and can be applied',async()=>{
+  const seen=[],f=await fixture({},cs=>cs,p=>seen.push(p));
+  f.$('face-edit-start').send('click');sideStep(f,'height:-1',1);sideStep(f,'height:1',-1);
+  const preview=seen.at(-1);assert.deepEqual(preview.size,seen[0].size);assert.equal(Object.hasOwn(seen[0],'center'),false);
+  nearly(preview.center[2],-.1);assert.deepEqual(preview.center.slice(0,2),[0,0]);
+  assert.equal(f.editor.dirty,true);assert.equal(f.$('face-edit-apply').disabled,false);
+  f.editor.sync(f.model);assert.equal(seen.length,3);assert.deepEqual(f.model.draft,originalDraft());
+  f.$('face-edit-apply').send('click');assert.deepEqual(f.applied,[[f.model.key,f.model.draft.size,preview.center]]);assert.equal(seen.at(-1),null);
+  f.editor.sync({...f.model,draft:{...f.model.draft,center:preview.center}});
+  const c=f.cs[1],[l,t,w,h]=solid(c).rect,scale=w/f.model.draft.size[1];
+  nearly(dashed(c).rect[1]-t,.1*scale);nearly(dashed(c).rect[3],h);nearly(dashed(c).rect[0],l);
+});
+
+test('the default hint distinguishes the grabbed face from the symmetric axis controls',async()=>{
+  const {$}=await fixture();$('face-edit-start').send('click');
+  assert.match($('face-size-hint').textContent,/잡은 면만/);
+  assert.match($('face-size-hint').textContent,/양쪽.*길이·너비·높이.*±/);
+});
+
+test('one-face steps stop at the first world center limit along the rotated axis, not by clipping coordinates independently',async()=>{
+  for(const side of [-1,1])for(const sign of [-1,1]) {
+    const bound=side*sign*1000, box={...source,ty_m:2,tz_m:bound-side*sign*.02,qw:.8,qx:.6};
+    // Rotating around +X takes local Y to world (0, .28, .96).
+    const draft={...originalDraft(),center:[0,box.ty_m,box.tz_m],quaternion:[.8,.6,0,0]},seen=[];
+    const f=await fixture({source:box,crop:makeCrop(box),draft},cs=>cs,p=>seen.push(p));
+    f.$('face-edit-start').send('click');sideStep(f,`width:${side}`,sign);
+    const delta=2*(bound-draft.center[2])/(.96*side),p=seen.at(-1);
+    assert.equal(p.center[2],bound);nearly(p.size[1],draft.size[1]+delta);
+    nearly(p.center[1],draft.center[1]+.28*side*delta/2);assert.equal(p.center[0],draft.center[0]);
+    const blocked=f.$(sign>0?'face-side-grow':'face-side-shrink');assert.equal(blocked.disabled,true);
+    blocked.send('click');assert.equal(seen.at(-1),p);assert.equal(f.step('width',sign).disabled,false);
+    sideStep(f,`width:${side}`,-sign);assert.ok(Math.abs(seen.at(-1).center[2])<1000);
+    f.$('face-edit-apply').send('click');assert.ok(f.applied[0][2].every(n=>Math.abs(n)<=1000));
+  }
+});
+
+test('an overshot drag can retreat from a center bound without moving the opposite face or the original points',async()=>{
+  const box={...source,ty_m:999.99},draft={...originalDraft(),center:[0,box.ty_m,0]},seen=[];
+  const f=await fixture({source:box,crop:makeCrop(box),draft},cs=>cs,p=>seen.push(p)), c=f.cs[1];
+  f.$('face-edit-start').send('click');const [x,y]=edgePoint(c,'left'),scale=solid(c).rect[2]/draft.size[1],before=dashed(c).rect;
+  pointer(c,'pointerdown',x,y);pointer(c,'pointermove',x-1000,y);
+  assert.equal(seen.at(-1).center[1],1000);nearly(seen.at(-1).size[1],draft.size[1]+.02);
+  pointer(c,'pointermove',x+scale*.3,y);nearly(seen.at(-1).center[1],box.ty_m-.15);nearly(seen.at(-1).size[1],1.7);
+  const now=dashed(c).rect;nearly(now[0]+now[2],before[0]+before[2]);
+  pointer(c,'pointercancel',x,y);assert.deepEqual(seen.at(-1),{key:f.model.key,size:draft.size});assert.equal(f.editor.dirty,false);
+});
+
+test('one-face size clipping translates the center by half the effective delta only',async()=>{
+  for(const [h,sign,endpoint] of [[29.95,1,30],[.07,-1,.05]]){
+    const box={...source,height_m:h},draft={...originalDraft(),size:[4,2,h]},seen=[];
+    const f=await fixture({source:box,crop:makeCrop(box),draft},cs=>cs,p=>seen.push(p));
+    f.$('face-edit-start').send('click');sideStep(f,'height:-1',sign);
+    const p=seen.at(-1);assert.equal(p.size[2],endpoint);nearly(p.center[2],-(endpoint-h)/2);
+    assert.equal(f.$(sign>0?'face-side-grow':'face-side-shrink').disabled,true);
+    sideStep(f,'height:-1',-sign);nearly(seen.at(-1).size[2],endpoint-sign*.1);nearly(seen.at(-1).center[2]+seen.at(-1).size[2]/2,h/2);
+  }
 });
 
 test('geometry controls have explicit touch targets; only active draggable faces claim touch scrolling',async()=>{
@@ -254,6 +380,18 @@ test('switch, exclusion, lock, unavailable crop or new advanced geometry invalid
   }
 });
 
+test('a canceled face drag keeps an earlier face edit in the scene; switching source clears both size and center',async()=>{
+  for(const type of ['pointercancel','lostpointercapture']){
+    const seen=[],f=await fixture({},cs=>cs,p=>seen.push(p)),c=f.cs[0];
+    f.$('face-edit-start').send('click');sideStep(f,'height:-1',1);const kept=seen.at(-1),[x,y]=edgePoint(c,'right');
+    pointer(c,'pointerdown',x,y);pointer(c,'pointermove',x+25,y);assert.notDeepEqual(seen.at(-1).center,kept.center);
+    if(type==='lostpointercapture')c.releasePointerCapture(7);c.send(type,{pointerId:7});
+    assert.deepEqual(seen.at(-1),kept);assert.equal(f.editor.dirty,true);
+    f.editor.sync({...f.model,key:'another-frame/car-A'});assert.equal(seen.at(-1),null);assert.equal(f.editor.dirty,false);
+    pointer(c,'pointerup',x+25,y);f.$('face-side-shrink').send('click');f.$('face-edit-apply').send('click');assert.deepEqual(f.applied,[]);
+  }
+});
+
 test('DPR and responsive size use CSS-pixel touch hit targets; no mode, no hit or second finger cannot change the box',async t=>{
   const previous=Object.getOwnPropertyDescriptor(globalThis,'devicePixelRatio');
   Object.defineProperty(globalThis,'devicePixelRatio',{value:3,configurable:true});
@@ -265,7 +403,7 @@ test('DPR and responsive size use CSS-pixel touch hit targets; no mode, no hit o
   pointer(c,'pointerdown',x,y);pointer(c,'pointerup',x+12,y);assert.equal(editor.dirty,false);assert.deepEqual(applied,[]);
   $('face-edit-start').send('click');pointer(c,'pointerdown',0,0);assert.equal(c.hasPointerCapture(7),false);
   pointer(c,'pointerdown',x,y,{button:2});assert.equal(c.hasPointerCapture(7),false);
-  pointer(c,'pointerdown',x+12,y,{pointerType:'touch'});assert.equal(c.hasPointerCapture(7),true);
+  pointer(c,'pointerdown',x+12,y,{pointerType:'touch',shiftKey:true});assert.equal(c.hasPointerCapture(7),true);
   pointer(c,'pointermove',x+50,y,{pointerId:8,isPrimary:false,pointerType:'touch'});assert.equal(editor.dirty,false);
   pointer(c,'pointerup',x-500,y,{pointerType:'touch'});assert.match($('face-human-size').textContent,/^0\.05/);assert.equal(step('length',-1).disabled,true);
   $('face-edit-apply').send('click');assert.deepEqual(applied,[[model.key,[.05,2,1.5]]]);
@@ -322,6 +460,16 @@ test('a real correction on the edited axis is not snapped just because it displa
   assert.equal(size[2],edited-.1);assert.notEqual(size[2],h);
 });
 
+test('a saved, distinguishable one-ulp size correction survives a reversed one-face or symmetric step',async()=>{
+  const h=1.5,corrected=h+Number.EPSILON,from=corrected+.1;
+  assert.notEqual(from,h+.1,'this stored dimension is distinguishable from a step starting at the source');
+  for(const mode of ['face','symmetric']){
+    const f=await heightFixture(h,from);f.$('face-edit-start').send('click');
+    if(mode==='face')sideStep(f,'height:-1',-1);else f.step('height',-1).send('click');
+    f.$('face-edit-apply').send('click');assert.equal(f.applied[0][1][2],corrected,mode);
+  }
+});
+
 test('a same-session round trip keeps a distinct near-source draft as its own baseline',async()=>{
   const h=1.5, f=await heightFixture(h,h+Number.EPSILON);
   f.$('face-edit-start').send('click');f.step('height',1).send('click');f.step('height',-1).send('click');
@@ -334,6 +482,32 @@ test('several reversed steps keep the exact session baseline when intermediate v
   f.$('face-edit-start').send('click');
   for(const sign of [1,1,1,-1,-1,-1])f.step('height',sign).send('click');
   assert.equal(f.editor.dirty,false);assert.equal(f.$('face-edit-apply').disabled,true);
+});
+
+test('one-face round trips restore a distinct session center instead of erasing it or emitting a false correction',async()=>{
+  const box={...source,height_m:.05555555,qw:.8,qx:.6},draft={...originalDraft(),center:[-1e-17,2e-17,-3e-17],
+    size:[4+1e-12,2.01,box.height_m+Number.EPSILON],quaternion:[-.8,-.6,0,0]},seen=[];
+  const f=await fixture({source:box,crop:makeCrop(box),draft},cs=>cs,p=>seen.push(p));
+  f.$('face-edit-start').send('click');
+  for(const sign of [1,1,1,-1,-1,-1])sideStep(f,'height:-1',sign);
+  assert.deepEqual(seen.at(-1),{key:f.model.key,size:draft.size});assert.equal(f.editor.dirty,false);
+  f.step('length',1).send('click');f.$('face-edit-apply').send('click');
+  assert.deepEqual(f.applied,[[f.model.key,[draft.size[0]+.1,...draft.size.slice(1)]]]);
+});
+
+test('a reopened one-face undo recovers exact source components without rounding a distinct saved correction onto the source',async()=>{
+  const box={...source,tx_m:.125,ty_m:.00000123456789,tz_m:1e-17,height_m:.9585189819335938,qw:.8,qx:.6};
+  for(const offset of [0,2*Number.EPSILON]){
+    const draft={...originalDraft(),center:[box.tx_m+Number.EPSILON,box.ty_m+offset,box.tz_m],size:[4,2+2*Number.EPSILON,box.height_m],quaternion:[.8,.6,0,0]};
+    const target={source:box,crop:makeCrop(box),draft},a=await fixture(target);
+    a.$('face-edit-start').send('click');sideStep(a,'height:-1',1);a.$('face-edit-apply').send('click');
+    const [,size,center]=a.applied[0],saved={...draft,size,center,verdict:'correct'},b=await fixture({...target,draft:saved});
+    b.$('face-edit-start').send('click');sideStep(b,'height:-1',-1);b.$('face-edit-apply').send('click');
+    const [,restoredSize,restoredCenter]=b.applied[0];assert.deepEqual(restoredSize,draft.size);
+    assert.equal(restoredCenter[0],draft.center[0]);assert.equal(restoredCenter[2],draft.center[2]);
+    if(!offset)assert.equal(restoredCenter[1],draft.center[1]);
+    else {assert.notEqual(restoredCenter[1],box.ty_m);nearly(restoredCenter[1],draft.center[1],1e-17);}
+  }
 });
 
 test('an opposite Apply after a clipped step is not a return to the publisher size',async()=>{
@@ -378,16 +552,30 @@ test('a DOM-style canvas collection and a verified public BUS preserve every pro
     }
   }
   $('face-edit-apply').send('click');assert.equal(applied[0][1][0],box.length_m);assert.equal(applied[0][1][2],box.height_m);
+  $('face-edit-start').send('click');$('face-side-grow').send('click');
+  assert.deepEqual(cs.map(dots),before);$('face-edit-apply').send('click');assert.equal(applied[1].length,3);
   assert.equal(JSON.stringify([box,draft,crop.points]),sourceBytes);
 });
 
-test('two opposite edge drags restore the precise baseline; a round trip is not an unapplied edit',async()=>{
+test('two opposite Shift-drags restore the precise baseline; a round trip is not an unapplied edit',async()=>{
   const {$,cs,editor,applied}=await fixture(),c=cs[0];$('face-edit-start').send('click');
   for(const delta of [.1,-.1]){
     const [l,t,w,h]=dashed(c).rect,scale=solid(c).rect[2]/4,x=l+w,y=t+h/2;
-    pointer(c,'pointerdown',x,y);pointer(c,'pointerup',x+scale*delta/2,y);
+    pointer(c,'pointerdown',x,y,{shiftKey:true});pointer(c,'pointerup',x+scale*delta/2,y);
   }
   assert.equal(editor.dirty,false);assert.equal($('face-edit-apply').disabled,true);$('face-edit-apply').send('click');assert.deepEqual(applied,[]);
+});
+
+test('dragging a single face back to its original screen edge restores the precise human center and size',async()=>{
+  for(const height of [.05555555,.9585189819335938,1.5]){
+    const box={...source,height_m:height},draft={...originalDraft(),center:[.01,.02,.0123456789],size:[4,2,height+Number.EPSILON]},seen=[];
+    const f=await fixture({source:box,crop:makeCrop(box),draft},cs=>cs,p=>seen.push(p)),c=f.cs[1];
+    f.$('face-edit-start').send('click');const [x,y]=edgePoint(c,'bottom');
+    pointer(c,'pointerdown',x,y);pointer(c,'pointerup',x,y+11.75);
+    assert.equal(f.editor.dirty,true);const end=edgePoint(c,'bottom');
+    pointer(c,'pointerdown',...end);pointer(c,'pointerup',x,y);
+    assert.deepEqual(seen.at(-1),{key:f.model.key,size:draft.size});assert.equal(f.editor.dirty,false);
+  }
 });
 
 test('a mismatched crop or invalid publisher pose cannot display an invented human outline',async()=>{
@@ -395,5 +583,16 @@ test('a mismatched crop or invalid publisher pose cannot display an invented hum
   for(const state of [{...model,crop:{...model.crop,half:[2.2,1,.75]}},{...model,source:{...source,qw:0}}]) {
     editor.sync(state);assert.equal($('face-edit-start').disabled,true);assert.equal(cs.some(dashed),false);
     assert.equal(cs.some(c=>c.ctx.strokes.length),false);
+  }
+});
+
+test('an incomplete or out-of-range draft cannot send a face preview or an Apply',async()=>{
+  const seen=[],f=await fixture({},cs=>cs,p=>seen.push(p));
+  for(const [field,value] of [['center',[1,,0]],['size',[4,,1.5]],['quaternion',[1,,0,0]],['center',[0,0,-1000.01]],
+    ['center',[1000.01,0,0]],['center',[0,NaN,0]],['size',[.049,2,1.5]],['size',[4,2,30.001]]]){
+    f.editor.sync({...f.model,draft:{...f.model.draft,[field]:value}});
+    assert.equal(f.$('face-edit-start').disabled,true,field);f.$('face-edit-start').send('click');
+    f.$('face-side-grow').send('click');f.$('face-edit-apply').send('click');
+    assert.deepEqual(seen,[]);assert.deepEqual(f.applied,[]);assert.ok(f.cs.every(c=>solid(c)&&!dashed(c)));
   }
 });

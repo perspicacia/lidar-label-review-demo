@@ -10,6 +10,13 @@ export const sourceOutline = level => TRIAGE_INK[level] ?? '#c6d5e4';
 export const EDGES = Array.from({length:8},(_,i)=>[1,2,4].filter(bit=>i<(i^bit)).map(bit=>[i,i^bit])).flat();
 const FACES = [[0,1,3,2],[4,5,7,6],[0,2,6,4],[1,3,7,5],[0,1,5,4],[2,3,7,6]];
 
+// A valid, manually entered rotation can be rounded. Draw it as a rotation,
+// just as the orthographic views do, without rewriting the saved quaternion.
+export function proposalWireCorners(box) {
+  const {qw,qx,qy,qz}=box, norm=Math.hypot(qw,qx,qy,qz);
+  return boxCorners({...box,qw:qw/norm,qx:qx/norm,qy:qy/norm,qz:qz/norm},true);
+}
+
 function sourceAxes({qw:w,qx:x,qy:y,qz:z}) {
   const k=2/(w*w+x*x+y*y+z*z);
   return [[1-k*(y*y+z*z), k*(x*y+w*z), k*(x*z-w*y)],

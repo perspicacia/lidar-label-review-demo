@@ -1,20 +1,20 @@
-import { createSession, TRIAGE, CATEGORIES, visibleBoxes, nextBoxId, nextUnreviewed, savedReviewMarks, nextFrameIndex, draftFor, pointRenderPlan, rebaseVerifiedDraftBases, humanProposal, humanProposalSummary, humanDecisionStatus, excludedFrameIds, sourceBadgeText, pickBoxAt, cameraShortcut, zoomDistance, publisherClassLabel, displayTriageReason } from './triage_core.mjs?v=public22';
-import {createReviewAutosaver, resumeFrameIndex} from './review_autosave.mjs?v=public22';
+import { createSession, TRIAGE, CATEGORIES, visibleBoxes, nextBoxId, nextUnreviewed, savedReviewMarks, nextFrameIndex, draftFor, pointRenderPlan, rebaseVerifiedDraftBases, humanProposal, humanProposalSummary, humanDecisionStatus, excludedFrameIds, sourceBadgeText, pickBoxAt, cameraShortcut, zoomDistance, publisherClassLabel, displayTriageReason } from './triage_core.mjs?v=public23';
+import {createReviewAutosaver, resumeFrameIndex} from './review_autosave.mjs?v=public23';
 import { boxCorners } from './core.mjs?v=2401';
 import { fitSceneOverview, fitSourceCamera, sceneProjection, overviewScrollRoom, moveSceneCamera as moveCamera, focusNeighborhood, sampleProjection,
-  paintCropRows, paintSourceWire, INK, EDGES } from './mira_render.mjs?v=public22';
+  paintCropRows, paintSourceWire, proposalWireCorners, INK, EDGES } from './mira_render.mjs?v=public23';
 import { validateCameraManifest, verifyCameraResponse, cameraStatus } from './camera_core.mjs?v=2401';
 import { validateProjectionIndex, segmentsForBox } from './camera_projection.mjs?v=2401';
-import { validateCategoryIndex, summarizeCategories } from './category_summary.mjs?v=public22';
+import { validateCategoryIndex, summarizeCategories } from './category_summary.mjs?v=public23';
 import { paintReviewMarks } from './review_mark_layer.mjs?v=2401';
-import {createSceneTargetView} from './scene_target_view.mjs?v=public22';
-import {chooseInsetCorner} from './camera_inset_layout.mjs?v=public22';
-import {createCameraInsetSize} from './camera_inset_size.mjs?v=public22';
-import {bindWorkspaceDivider} from './workspace_divider.mjs?v=public22';
+import {createSceneTargetView} from './scene_target_view.mjs?v=public23';
+import {chooseInsetCorner} from './camera_inset_layout.mjs?v=public23';
+import {createCameraInsetSize} from './camera_inset_size.mjs?v=public23';
+import {bindWorkspaceDivider} from './workspace_divider.mjs?v=public23';
 
 import { loadFocusFrame, cropFocusPoints } from './focus_cloud.mjs?v=public2';
-import {createFaceResizeEditor} from './face_resize.mjs?v=public22';
-import { createFocusLayer, paintPhotoDetail } from './workstation_views.mjs?v=public22';
+import {createFaceResizeEditor} from './face_resize.mjs?v=public23';
+import { createFocusLayer, paintPhotoDetail } from './workstation_views.mjs?v=public23';
 
 export async function loadCameraIndex(fetcher, frames) {
   const response = await fetcher('/web/cameras/selected.json?v=1', { cache: 'no-store' });
@@ -127,6 +127,15 @@ export function presentReviewInputs(draft, showNote, advanced) {
   if (advanced.hidden) advanced.open = false;
 }
 
+// A face resize can change the centre even when its final size is unchanged.
+// Preview and Apply use this same copy; neither may write to the publisher box.
+export function withFaceGeometry(draft,size,center=draft?.center) {
+  const triple=(v,min,max)=>Array.isArray(v) && v.length===3 &&
+    [0,1,2].every(i=>Number.isFinite(v[i]) && v[i]>=min && v[i]<=max);
+  if(!draft || !triple(size,.05,30) || !triple(center,-1000,1000))return null;
+  return {...draft,size:[...size],center:[...center]};
+}
+
 // The cached public4 entry can import this module directly. Check what the editor actually
 // binds or paints, not just the presence of the outer SVG group.
 const shellParts = [
@@ -149,7 +158,8 @@ const shellParts = [
     '#face-size-legend', '#face-human-row', '#face-source-size', '#face-human-size', '#face-human-label',
     '#face-size-hint', '#face-size-announcement', '#face-save-state', '#face-save-retry',
     ...['top', 'front', 'side'].map(face => `canvas[data-face="${face}"]`)],
-  ['face-size-controls', ...['length', 'width', 'height'].flatMap(axis => [`[data-size-value="${axis}"]`,
+  ['face-size-controls', 'select#face-step-side', 'button#face-side-shrink', 'button#face-side-grow',
+    ...['length', 'width', 'height'].flatMap(axis => [`[data-size-value="${axis}"]`,
     ...['-1', '1'].map(step => `button[data-size-axis="${axis}"][data-size-step="${step}"]`)])],
 ];
 export function currentShell(doc, loc, currentEntry = true) {
@@ -157,7 +167,7 @@ export function currentShell(doc, loc, currentEntry = true) {
     const parent = doc.getElementById(id);
     return parent && parts.every(selector => parent.querySelector(selector));
   })) return true;
-  const url = new URL(loc.href), key = 'scene_release', release = 'public22';
+  const url = new URL(loc.href), key = 'scene_release', release = 'public23';
   if (!url.searchParams.getAll(key).includes(release)) {
     // Mutating searchParams would re-encode the user's query or replace an older marker.
     url.search += `${url.search ? '&' : '?'}${key}=${release}`;
@@ -702,17 +712,17 @@ export function boot(entry) {
     });
     container.replaceChildren(fragment);
   }
-  function applyFaceSize(key,size) {
+  function applyFaceSize(key,size,center) {
     const box=selection();
     if(!box || !state.draft || state.busy || state.session.lockReason || excludedIds().has(box.track_uuid) ||
-      key!==draftKey(state.session.frame.timestamp_ns,box.track_uuid) || state.draft.id!==box.track_uuid ||
-      !Array.isArray(size) || size.length!==3 || !size.every(n=>Number.isFinite(n)&&n>=0.05&&n<=30))return;
-    const candidate={...state.draft,size:[...size],verdict:'correct'};
+      key!==draftKey(state.session.frame.timestamp_ns,box.track_uuid) || state.draft.id!==box.track_uuid)return;
+    const candidate=withFaceGeometry(state.draft,size,center);if(!candidate)return;
+    candidate.verdict='correct';
     if(!humanProposal(box,candidate)){
       if(!window.confirm('원래 상자와 같은 크기예요. 원본이 맞다는 ‘확인’으로 기록할까요?'))return;
       chooseVerdict('confirm');return;
     }
-    state.draft.size=candidate.size;
+    state.draft.size=candidate.size;state.draft.center=candidate.center;
     syncGeometryInputs();chooseVerdict('correct');
   }
   function syncGeometryInputs() {
@@ -992,9 +1002,9 @@ export function boot(entry) {
     if(selectedBox&&!bare)drawSourceBox(selectedBox);
     const preview=selectedBox&&!bare && facePreview?.key===draftKey(state.session.frame.timestamp_ns,selectedBox.track_uuid)?facePreview:null;
     const selectedDraft=state.draft?.id===selectedBox?.track_uuid?state.draft:null;
-    const proposal=!bare && humanProposal(selectedBox,preview && selectedDraft?{...selectedDraft,size:preview.size}:selectedDraft);
+    const proposal=!bare && humanProposal(selectedBox,preview?withFaceGeometry(selectedDraft,preview.size,preview.center):selectedDraft);
     if (proposal?.drawable) {
-      const corners = boxCorners(proposal.box, true).map(view.point);
+      const corners = proposalWireCorners(proposal.box).map(view.point);
       ctx.strokeStyle = '#75edcf'; ctx.lineWidth = 3; ctx.setLineDash([8, 5]);
       ctx.beginPath();
       for (const [a, b] of EDGES) {
@@ -1306,6 +1316,7 @@ export function boot(entry) {
       state.draft.quaternion = [box.qw, box.qx, box.qy, box.qz];
       fillNumbers($('quaternion-fields'), state.draft.quaternion, 'quaternion', ['W', 'X', 'Y', 'Z']);
       markDirty();
+      refreshEvidence(); // Drop the face preview if its rotation changed, not just because the checkbox closed.
       scheduleDraw();
     }
   });

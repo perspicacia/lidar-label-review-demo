@@ -1,4 +1,4 @@
-import { INK, sourceOutline } from './mira_render.mjs?v=public22';
+import { INK, sourceOutline } from './mira_render.mjs?v=public23';
 
 // Publisher length/width/height, in metres. Front presents −Y on the right, with +Z still up.
 const AXES = { top: [0,1,1], front: [1,2,-1], side: [0,2,1] };
@@ -89,11 +89,13 @@ function paintTile({canvas,face,rect:{width:w,height:h}},crop,excluded,level,com
   }
   ctx.setLineDash([]);
   if(!editing || !overlay.aligned)return;
-  // Each edge moves one local dimension, symmetrically about the current HUMAN centre.
+  // sign is outward in CSS pixels; localSide identifies the physical face.
+  // Screen right is −Y in front view, and the top of every drawing is +v.
   const edges=[{screen:0,at:l,lo:t,hi:b,sign:-1},{screen:0,at:r,lo:t,hi:b,sign:1},
     {screen:1,at:t,lo:l,hi:r,sign:-1},{screen:1,at:b,lo:l,hi:r,sign:1}];
   for(const edge of edges){
-    edge.axis=axes[edge.screen];const mid=(edge.lo+edge.hi)/2;
+    edge.axis=axes[edge.screen];edge.localSide=edge.sign*(edge.screen===0?AXES[face][2]:-1);
+    const mid=(edge.lo+edge.hi)/2;
     const x=edge.screen?mid:edge.at,y=edge.screen?edge.at:mid;
     ctx.fillStyle='#183648';ctx.fillRect(x-4,y-4,8,8);
     ctx.fillStyle='#9bffe3';ctx.fillRect(x-2.75,y-2.75,5.5,5.5);

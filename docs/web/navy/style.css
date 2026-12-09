@@ -473,6 +473,12 @@ summary::-webkit-details-marker { display: none; }
   #object-views .face-size-stepper span { margin-inline-end: auto; }
 }
 
+/* Keep the face picker and one-tap alternative separate from the centred steppers. */
+#object-views .face-step-heading { grid-column: 1 / -1; margin: 0; color: var(--pale); font-size: .84375rem; font-weight: 650; }
+#object-views .face-step-heading small { color: var(--dim); font-weight: 400; }
+#object-views .face-side-row { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0,1fr) 44px 44px; justify-content: stretch; padding: 4px 8px; }
+#face-step-side { min-width: 0; width: 100%; min-height: 44px; padding-inline: 6px; font: inherit; color: var(--pale); background: var(--night-bar); border: 1px solid #718ba8; border-radius: 4px; color-scheme: dark; }
+
 /* A real front camera in the point view. Only its visible rectangle owns pointer input. */
 #scene-photo {
   --photo-width: clamp(156px, 18%, 256px);
