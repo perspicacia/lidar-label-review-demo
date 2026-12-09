@@ -1,20 +1,20 @@
-import { createSession, TRIAGE, CATEGORIES, visibleBoxes, nextBoxId, nextUnreviewed, savedReviewMarks, nextFrameIndex, draftFor, pointRenderPlan, rebaseVerifiedDraftBases, humanProposal, humanProposalSummary, humanDecisionStatus, excludedFrameIds, sourceBadgeText, pickBoxAt, cameraShortcut, zoomDistance, publisherClassLabel, displayTriageReason } from './triage_core.mjs?v=public23';
-import {createReviewAutosaver, resumeFrameIndex} from './review_autosave.mjs?v=public23';
+import { createSession, TRIAGE, CATEGORIES, visibleBoxes, nextBoxId, nextUnreviewed, savedReviewMarks, nextFrameIndex, draftFor, pointRenderPlan, rebaseVerifiedDraftBases, humanProposal, humanProposalSummary, humanDecisionStatus, excludedFrameIds, sourceBadgeText, pickBoxAt, cameraShortcut, zoomDistance, publisherClassLabel, displayTriageReason } from './triage_core.mjs?v=public24';
+import {createReviewAutosaver, resumeFrameIndex} from './review_autosave.mjs?v=public24';
 import { boxCorners } from './core.mjs?v=2401';
 import { fitSceneOverview, fitSourceCamera, sceneProjection, overviewScrollRoom, moveSceneCamera as moveCamera, focusNeighborhood, sampleProjection,
-  paintCropRows, paintSourceWire, proposalWireCorners, INK, EDGES } from './mira_render.mjs?v=public23';
+  paintCropRows, paintSourceWire, proposalWireCorners, INK, EDGES } from './mira_render.mjs?v=public24';
 import { validateCameraManifest, verifyCameraResponse, cameraStatus } from './camera_core.mjs?v=2401';
 import { validateProjectionIndex, segmentsForBox } from './camera_projection.mjs?v=2401';
-import { validateCategoryIndex, summarizeCategories } from './category_summary.mjs?v=public23';
+import { validateCategoryIndex, summarizeCategories } from './category_summary.mjs?v=public24';
 import { paintReviewMarks } from './review_mark_layer.mjs?v=2401';
-import {createSceneTargetView} from './scene_target_view.mjs?v=public23';
-import {chooseInsetCorner} from './camera_inset_layout.mjs?v=public23';
-import {createCameraInsetSize} from './camera_inset_size.mjs?v=public23';
-import {bindWorkspaceDivider} from './workspace_divider.mjs?v=public23';
+import {createSceneTargetView} from './scene_target_view.mjs?v=public24';
+import {chooseInsetCorner} from './camera_inset_layout.mjs?v=public24';
+import {createCameraInsetSize} from './camera_inset_size.mjs?v=public24';
+import {bindWorkspaceDivider} from './workspace_divider.mjs?v=public24';
 
 import { loadFocusFrame, cropFocusPoints } from './focus_cloud.mjs?v=public2';
-import {createFaceResizeEditor} from './face_resize.mjs?v=public23';
-import { createFocusLayer, paintPhotoDetail } from './workstation_views.mjs?v=public23';
+import {createFaceResizeEditor} from './face_resize.mjs?v=public24';
+import { createFocusLayer, paintPhotoDetail } from './workstation_views.mjs?v=public24';
 
 export async function loadCameraIndex(fetcher, frames) {
   const response = await fetcher('/web/cameras/selected.json?v=1', { cache: 'no-store' });
@@ -167,7 +167,7 @@ export function currentShell(doc, loc, currentEntry = true) {
     const parent = doc.getElementById(id);
     return parent && parts.every(selector => parent.querySelector(selector));
   })) return true;
-  const url = new URL(loc.href), key = 'scene_release', release = 'public23';
+  const url = new URL(loc.href), key = 'scene_release', release = 'public24';
   if (!url.searchParams.getAll(key).includes(release)) {
     // Mutating searchParams would re-encode the user's query or replace an older marker.
     url.search += `${url.search ? '&' : '?'}${key}=${release}`;
@@ -751,7 +751,7 @@ export function boot(entry) {
     refreshEvidence();
     $('target-identity').textContent = shortId(box);
     $('origin-category').textContent = box?.category ?? '';
-    $('raw-reason').textContent=box?.triage?.reason?`선택 상자의 AI 비교 근거: ${box.triage.reason}`:'';
+    $('raw-reason').textContent=box?.triage?.reason?`비교에 사용한 기준: ${box.triage.reason}`:'';
     if (!box) {
       state.draft = null; state.dirty = false;
       $('selected-heading').textContent = state.session ? '선택한 상자 없음' : state.frameIssue || '불러오는 중';
@@ -776,7 +776,7 @@ export function boot(entry) {
     const triageTitle=TRIAGE[box.triage?.level]?.label;
     $('triage-label').textContent = !triageTitle ? 'AI 제안 없음' :
       box.triage.level === 'blue' ? triageTitle : `AI 제안 · ${triageTitle}`;
-    $('triage-reason').textContent = displayTriageReason(box);
+    $('triage-reason').textContent = displayTriageReason(box, state.session.scene);
     $('triage-label').parentElement.dataset.level = box.triage?.level || '';
     const legacy=state.session.review.legacy_tab_only_ids?.includes(box.track_uuid);
     $('saved-state').dataset.phase=state.dirty?'incomplete':legacy?'legacy':saved?'saved':'idle';

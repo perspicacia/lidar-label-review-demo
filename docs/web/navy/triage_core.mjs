@@ -1,3 +1,5 @@
+import {geometryEvidence} from './geometry_evidence.mjs?v=public24';
+
 export function pointRenderPlan(sourceCount, deliveredCount) {
   const stride = Math.max(1, Math.ceil(deliveredCount / 90000));
   const shown = Math.ceil(deliveredCount / stride);
@@ -67,14 +69,37 @@ export const TRIAGE = Object.freeze({
   blue: { label: '초록 · 맞을 가능성 높음 (AI 제안)', approved: false, order: 2 },
 });
 
-export function displayTriageReason(box) {
+const geometryLabels = {position:'위치', length:'길이', width:'너비', height:'높이'};
+
+function geometryReason(box, scene) {
+  // A track and a model ID can each recur in other frames. No verified pair, no axis claim.
+  const frame = typeof scene?.timestamp_ns === 'string' && Object.hasOwn(geometryEvidence.frames, scene.timestamp_ns)
+    ? geometryEvidence.frames[scene.timestamp_ns] : null;
+  const row = frame?.boxes?.[box.track_uuid];
+  if (scene?.model_snapshot_sha256 !== geometryEvidence.snapshot ||
+      scene.annotation_sha256 !== geometryEvidence.annotation || frame?.source !== scene.source_sha256 ||
+      !Array.isArray(scene.publisher_boxes) || !scene.publisher_boxes.includes(box) ||
+      !Array.isArray(row) || row[0] !== box.triage.model_id || row[1] !== box.category ||
+      row[1] !== box.triage.model_class) {
+    return '기존 상자와 AI의 예상이 달라요. 실제 점을 보고 기존 상자를 확인해 주세요.';
+  }
+  const names = row[2].map(field => geometryLabels[field]);
+  if (names.length === 1) {
+    const name = names[0];
+    return `기존 상자의 ${name}가 AI가 예상한 ${name}와 달라요. 실제 점을 보고 ${name}를 확인해 주세요.`;
+  }
+  const joined = names.slice(0,-1).join('·') + '와 ' + names.at(-1);
+  return `AI가 예상한 ${joined}가 기존 상자와 달라요. 실제 점을 보고 확인해 주세요.`;
+}
+
+export function displayTriageReason(box, scene) {
   const t=box?.triage;
   if(t?.level==='blue') return 'AI 결과와 기존 라벨이 비슷합니다. 자동 승인된 것은 아닙니다.';
   if(t?.level==='red' && Number.isInteger(box?.num_interior_pts))return `상자 안에 찍힌 점이 ${box.num_interior_pts}개라 모양을 판단하기 어려워요.`;
   if(t?.level==='orange'){
     if(t.model_class && t.model_class!==box.category)return 'AI와 원본의 분류 이름이 달라요. 같은 종류인지 확인하세요.';
     if(t.reason?.includes('모델 짝이 없'))return 'AI가 이 위치에서 비교할 상자를 찾지 못했어요.';
-    if(t.reason?.includes('중심(>1m)'))return '두 상자의 위치나 크기가 달라요. 점과 모서리를 비교하세요.';
+    if(t.reason?.includes('중심(>1m)'))return geometryReason(box, scene);
     if(t.reason?.includes('(<10)'))return '상자 안의 점이 적어요. 바로 바깥의 점도 같이 보세요.';
     if(t.reason?.includes('스냅샷 검증 실패'))return 'AI 비교 자료를 확인하지 못했어요. 원본을 직접 살펴보세요.';
   }
