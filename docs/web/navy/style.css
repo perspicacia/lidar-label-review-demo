@@ -80,9 +80,10 @@ textarea { display: block; width: 100%; resize: vertical; }
   #rail-size-options button:hover:not(:disabled) { background: var(--brand-action); }
   #rail-size-options :focus-visible { outline: 2px solid #ffcb8a; outline-offset: -3px; }
 }
-.view-area { grid-area: view; background: var(--night); color: var(--pale); }
+.view-area { grid-area: view; container: point-pane / inline-size; background: var(--night); color: var(--pale); }
+/* No extra grid item in the stacked and short-landscape layouts. */
+.scene-controls { display: contents; }
 .view-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 0 5px; padding: 0 9px 0 14px; border-bottom: 1px solid var(--night-rule); background: var(--night-bar); }
-.view-label { margin-right: auto; font-size: .9375rem; font-weight: 700; }
 /* The three colors describe source outlines, not human verdicts. Keep them out of the canvas. */
 .scene-colors { padding: 6px 10px 8px; border-bottom: 1px solid var(--night-rule); background: var(--brand-header); }
 .scene-colors-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin-bottom: 4px; color: var(--dim); font-size: .75rem; }
@@ -119,8 +120,8 @@ textarea { display: block; width: 100%; resize: vertical; }
 .zoom-controls button:hover:not(:disabled) svg, .zoom-controls button:focus-visible svg { border-color: currentColor; }
 .canvas-wrap {
   position: relative; overflow: hidden; background: var(--night);
-  height: clamp(265px, calc(100vh - 259px), 940px);
-  height: clamp(265px, calc(100svh - 259px), 940px);
+  height: calc(clamp(265px, 100vh - 259px, 940px) + var(--returned-row, 0px));
+  height: calc(clamp(265px, 100svh - 259px, 940px) + var(--returned-row, 0px));
 }
 #cloud { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
 #cloud:active { cursor: grabbing; }
@@ -338,7 +339,7 @@ summary::-webkit-details-marker { display: none; }
 @media (max-width: 899px) {
   /* Stack instead of squeezing the canvas between a rail and the viewport edge. */
   .workspace { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'view' 'faces' 'judge' 'shortcuts' 'queue'; grid-template-rows: auto; }
-  .canvas-wrap { height: clamp(258px, 55vh, 590px); height: clamp(258px, 55svh, 590px); }
+  .canvas-wrap { height: calc(clamp(258px, 55vh, 590px) + var(--returned-row, 0px)); height: calc(clamp(258px, 55svh, 590px) + var(--returned-row, 0px)); }
   .inspector { padding: 12px; border-left: 0; }
   .masthead { --mast-pad: 12px; }
   .view-toolbar { gap: 0; padding-inline: 8px; }
@@ -385,7 +386,6 @@ summary::-webkit-details-marker { display: none; }
 @media (max-width: 490px) {
   .masthead { align-items: flex-start; flex-direction: column; }
   .frame-nav { margin-left: 0; }
-  .view-label { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
   .view-toolbar { justify-content: space-between; }
 
   #worklist-toggle { flex-basis: 100%; }
@@ -572,8 +572,28 @@ summary::-webkit-details-marker { display: none; }
   .canvas-wrap { min-height: 16rem; }
   /* Spend the recovered height on the narrower canvas beside the inspector. */
   @media (min-width: 900px) {
-    .canvas-wrap { height: max(20rem, 66svh); }
+    .canvas-wrap { height: calc(max(20rem, 66svh) + var(--returned-row, 0px)); }
   }
+}
+
+/* Measure the scene pane, not the window: dragging the review rail can change
+   whether these two groups fit without changing the viewport at all. */
+@container point-pane (min-width: 45rem) {
+  .scene-controls {
+    display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 10px;
+    padding-inline: 8px 10px; border-bottom: 1px solid var(--night-rule); background: var(--brand-toolbar);
+  }
+  .view-toolbar { padding: 0; border: 0; }
+  .scene-colors {
+    display: flex; align-items: center; gap: 8px; padding: 3px 0 3px 10px;
+    border: 0; border-inline-start: 1px solid var(--night-rule); background: transparent;
+  }
+  .scene-colors-head { display: grid; flex: 0 1 8rem; max-width: none; margin: 0; line-height: 1.2; word-break: keep-all; }
+  /* Let the heading wrap before a filter's name, count or meaning does. */
+  .scene-color-options { flex: 1 1 0; min-width: min-content; grid-template-columns: repeat(2,minmax(max-content,1fr)) minmax(max-content,1.3fr); gap: 6px; }
+  .scene-color-options button { padding-inline: 5px; }
+  /* Grow the real drawing surface by the old desktop tool-row height. */
+  .scene-controls + .canvas-wrap { --returned-row: 46px; }
 }
 
 /* Compare the three orthographic views before deciding. They share one scale:
@@ -638,9 +658,9 @@ summary::-webkit-details-marker { display: none; }
     grid-template-rows: repeat(8, auto);
   }
   .view-area, .object-views { display: grid; grid-template-columns: subgrid; grid-template-rows: subgrid; }
-  .view-area { grid-area: 1 / 1 / 5 / -1; }
+  /* Here the tools share only the first subgrid column with the three views. */
+  .view-area { grid-area: 1 / 1 / 5 / -1; container-type: normal; }
   .view-toolbar { grid-area: 1 / 1; justify-content: space-between; gap: 0; padding-inline: 2px; }
-  .view-label { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
   .view-toolbar button { padding-inline: 2px; }
   .scene-colors { grid-area: 2 / 1; display: block; padding: 0 5px; }
   .scene-colors-head { display: block; margin: 0; font-size: .75rem; line-height: 1; }

@@ -1,20 +1,20 @@
-import { createSession, TRIAGE, CATEGORIES, visibleBoxes, nextBoxId, nextUnreviewed, savedReviewMarks, nextFrameIndex, draftFor, pointRenderPlan, rebaseVerifiedDraftBases, humanProposal, humanProposalSummary, humanDecisionStatus, excludedFrameIds, sourceBadgeText, pickBoxAt, cameraShortcut, zoomDistance, publisherClassLabel, displayTriageReason } from './triage_core.mjs?v=public19';
-import {createReviewAutosaver, resumeFrameIndex} from './review_autosave.mjs?v=public19';
+import { createSession, TRIAGE, CATEGORIES, visibleBoxes, nextBoxId, nextUnreviewed, savedReviewMarks, nextFrameIndex, draftFor, pointRenderPlan, rebaseVerifiedDraftBases, humanProposal, humanProposalSummary, humanDecisionStatus, excludedFrameIds, sourceBadgeText, pickBoxAt, cameraShortcut, zoomDistance, publisherClassLabel, displayTriageReason } from './triage_core.mjs?v=public20';
+import {createReviewAutosaver, resumeFrameIndex} from './review_autosave.mjs?v=public20';
 import { boxCorners } from './core.mjs?v=2401';
 import { fitSceneOverview, fitSourceCamera, sceneProjection, moveSceneCamera as moveCamera, focusNeighborhood, sampleProjection,
-  paintCropRows, paintSourceWire, INK, EDGES } from './mira_render.mjs?v=public19';
+  paintCropRows, paintSourceWire, INK, EDGES } from './mira_render.mjs?v=public20';
 import { validateCameraManifest, verifyCameraResponse, cameraStatus } from './camera_core.mjs?v=2401';
 import { validateProjectionIndex, segmentsForBox } from './camera_projection.mjs?v=2401';
-import { validateCategoryIndex, summarizeCategories } from './category_summary.mjs?v=public19';
+import { validateCategoryIndex, summarizeCategories } from './category_summary.mjs?v=public20';
 import { paintReviewMarks } from './review_mark_layer.mjs?v=2401';
-import {createSceneTargetView} from './scene_target_view.mjs?v=public19';
-import {chooseInsetCorner} from './camera_inset_layout.mjs?v=public19';
-import {createCameraInsetSize} from './camera_inset_size.mjs?v=public19';
-import {bindWorkspaceDivider} from './workspace_divider.mjs?v=public19';
+import {createSceneTargetView} from './scene_target_view.mjs?v=public20';
+import {chooseInsetCorner} from './camera_inset_layout.mjs?v=public20';
+import {createCameraInsetSize} from './camera_inset_size.mjs?v=public20';
+import {bindWorkspaceDivider} from './workspace_divider.mjs?v=public20';
 
 import { loadFocusFrame, cropFocusPoints } from './focus_cloud.mjs?v=public2';
-import {createFaceResizeEditor} from './face_resize.mjs?v=public19';
-import { createFocusLayer, paintPhotoDetail } from './workstation_views.mjs?v=public19';
+import {createFaceResizeEditor} from './face_resize.mjs?v=public20';
+import { createFocusLayer, paintPhotoDetail } from './workstation_views.mjs?v=public20';
 
 export async function loadCameraIndex(fetcher, frames) {
   const response = await fetcher('/web/cameras/selected.json?v=1', { cache: 'no-store' });
@@ -157,7 +157,7 @@ export function currentShell(doc, loc, currentEntry = true) {
     const parent = doc.getElementById(id);
     return parent && parts.every(selector => parent.querySelector(selector));
   })) return true;
-  const url = new URL(loc.href), key = 'scene_release', release = 'public19';
+  const url = new URL(loc.href), key = 'scene_release', release = 'public20';
   if (!url.searchParams.getAll(key).includes(release)) {
     // Mutating searchParams would re-encode the user's query or replace an older marker.
     url.search += `${url.search ? '&' : '?'}${key}=${release}`;

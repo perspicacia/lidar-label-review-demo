@@ -1,4 +1,4 @@
-import {layoutTarget} from './scene_locator.mjs?v=public19';
+import {layoutTarget} from './scene_locator.mjs?v=public20';
 
 const text=(el,s)=>{if(el.textContent!==s)el.textContent=s;};
 const attr=(el,k,s)=>{if(el.getAttribute(k)!==String(s))el.setAttribute(k,s);};
