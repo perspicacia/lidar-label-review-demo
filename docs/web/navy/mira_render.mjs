@@ -49,7 +49,7 @@ export function fitSourceCamera(box) {
   return camera;
 }
 
-export function sceneProjection(camera,w,h) {
+export function sceneProjection(camera,w,h,offsetY=0) {
   let cx=w/2,cy=h/2,focal=Math.min(w,h)*1.12;
   if(camera.fit) {
     const {left,right,top,bottom}=camera.fit;
@@ -58,7 +58,21 @@ export function sceneProjection(camera,w,h) {
     focal=Math.min(.78*w/(right-left),.71*h/(bottom-top),
       (cx-.04*w)/-left,(.96*w-cx)/right,(cy-.04*h)/-top,(.96*h-cy)/bottom);
   }
-  return projector(worldBasis(camera),focal,cx,cy);
+  return projector(worldBasis(camera),focal,cx,cy+offsetY);
+}
+
+// An untouched whole-scene view can follow the lower editor fields only through
+// empty space. Keep every measured return AND every original cuboid corner in view.
+export function overviewScrollRoom(scene,camera,w,h) {
+  const view=sceneProjection(camera,w,h);let bottom=-Infinity;
+  const include=p=>{if(p && Number.isFinite(p.y))bottom=Math.max(bottom,p.y);};
+  for(const row of scene.points??[]) {
+    if(!Array.isArray(row))continue;
+    const [x,y,z]=row;
+    if(Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z))include(view.xyz(x,y,z));
+  }
+  for(const box of scene.publisher_boxes??[])for(const p of boxCorners(box,true))include(view.point(p));
+  return bottom===-Infinity?0:Math.max(0,.95*h-bottom);
 }
 
 export function fitSceneOverview(scene,w,h) {

@@ -1,4 +1,4 @@
-import {clearDock,containsPin,resizeWindow} from './camera_window_geometry.mjs?v=public21';
+import {clearDock,containsPin,resizeWindow} from './camera_window_geometry.mjs?v=public22';
 
 // All dimensions are border-box CSS pixels, in the actual point viewport (not the window).
 export function clampInsetWidth(requested, viewport, card, thumb) {

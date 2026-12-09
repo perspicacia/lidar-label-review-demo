@@ -330,6 +330,11 @@ summary::-webkit-details-marker { display: none; }
 .guide-caveat { color: var(--muted); border-top: 1px solid var(--line); padding-top: 10px; font-size: .82rem; }
 
 @media (min-width: 900px) {
+  /* The open editor lengthens the shared columns. Give that extra height to
+     the drawing surface, keeping its normal viewport-based height as a floor. */
+  .workspace:has(#advanced[open]:not([hidden])) .view-area { display: flex; flex-direction: column; }
+  .view-area > .canvas-wrap { flex: 1 0 auto; }
+  .return-to-size { align-self: flex-start; }
   .view-toolbar { min-height: 46px; }
   .face-strip { padding-bottom: 13px; }
   .face-strip figcaption { padding-bottom: 3px; }

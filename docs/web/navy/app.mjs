@@ -1,20 +1,20 @@
-import { createSession, TRIAGE, CATEGORIES, visibleBoxes, nextBoxId, nextUnreviewed, savedReviewMarks, nextFrameIndex, draftFor, pointRenderPlan, rebaseVerifiedDraftBases, humanProposal, humanProposalSummary, humanDecisionStatus, excludedFrameIds, sourceBadgeText, pickBoxAt, cameraShortcut, zoomDistance, publisherClassLabel, displayTriageReason } from './triage_core.mjs?v=public21';
-import {createReviewAutosaver, resumeFrameIndex} from './review_autosave.mjs?v=public21';
+import { createSession, TRIAGE, CATEGORIES, visibleBoxes, nextBoxId, nextUnreviewed, savedReviewMarks, nextFrameIndex, draftFor, pointRenderPlan, rebaseVerifiedDraftBases, humanProposal, humanProposalSummary, humanDecisionStatus, excludedFrameIds, sourceBadgeText, pickBoxAt, cameraShortcut, zoomDistance, publisherClassLabel, displayTriageReason } from './triage_core.mjs?v=public22';
+import {createReviewAutosaver, resumeFrameIndex} from './review_autosave.mjs?v=public22';
 import { boxCorners } from './core.mjs?v=2401';
-import { fitSceneOverview, fitSourceCamera, sceneProjection, moveSceneCamera as moveCamera, focusNeighborhood, sampleProjection,
-  paintCropRows, paintSourceWire, INK, EDGES } from './mira_render.mjs?v=public21';
+import { fitSceneOverview, fitSourceCamera, sceneProjection, overviewScrollRoom, moveSceneCamera as moveCamera, focusNeighborhood, sampleProjection,
+  paintCropRows, paintSourceWire, INK, EDGES } from './mira_render.mjs?v=public22';
 import { validateCameraManifest, verifyCameraResponse, cameraStatus } from './camera_core.mjs?v=2401';
 import { validateProjectionIndex, segmentsForBox } from './camera_projection.mjs?v=2401';
-import { validateCategoryIndex, summarizeCategories } from './category_summary.mjs?v=public21';
+import { validateCategoryIndex, summarizeCategories } from './category_summary.mjs?v=public22';
 import { paintReviewMarks } from './review_mark_layer.mjs?v=2401';
-import {createSceneTargetView} from './scene_target_view.mjs?v=public21';
-import {chooseInsetCorner} from './camera_inset_layout.mjs?v=public21';
-import {createCameraInsetSize} from './camera_inset_size.mjs?v=public21';
-import {bindWorkspaceDivider} from './workspace_divider.mjs?v=public21';
+import {createSceneTargetView} from './scene_target_view.mjs?v=public22';
+import {chooseInsetCorner} from './camera_inset_layout.mjs?v=public22';
+import {createCameraInsetSize} from './camera_inset_size.mjs?v=public22';
+import {bindWorkspaceDivider} from './workspace_divider.mjs?v=public22';
 
 import { loadFocusFrame, cropFocusPoints } from './focus_cloud.mjs?v=public2';
-import {createFaceResizeEditor} from './face_resize.mjs?v=public21';
-import { createFocusLayer, paintPhotoDetail } from './workstation_views.mjs?v=public21';
+import {createFaceResizeEditor} from './face_resize.mjs?v=public22';
+import { createFocusLayer, paintPhotoDetail } from './workstation_views.mjs?v=public22';
 
 export async function loadCameraIndex(fetcher, frames) {
   const response = await fetcher('/web/cameras/selected.json?v=1', { cache: 'no-store' });
@@ -157,7 +157,7 @@ export function currentShell(doc, loc, currentEntry = true) {
     const parent = doc.getElementById(id);
     return parent && parts.every(selector => parent.querySelector(selector));
   })) return true;
-  const url = new URL(loc.href), key = 'scene_release', release = 'public21';
+  const url = new URL(loc.href), key = 'scene_release', release = 'public22';
   if (!url.searchParams.getAll(key).includes(release)) {
     // Mutating searchParams would re-encode the user's query or replace an older marker.
     url.search += `${url.search ? '&' : '?'}${key}=${release}`;
@@ -202,6 +202,8 @@ export function boot(entry) {
   const quickColors = [...document.querySelectorAll('[data-quick-filter]')];
   const canvas = $('cloud');
   let overviewSize = null; // Refit untouched overviews on resize; leave manual navigation alone.
+  const editorPanel=$('advanced'), splitLayout=window.matchMedia('(min-width: 900px)');
+  let paintedFraming=null, manualFraming=null;
   const ctx = canvas.getContext('2d');
   const markLayer = $('review-marks-layer');
   const termsUrl = $('terms-link').getAttribute('href');
@@ -238,7 +240,7 @@ export function boot(entry) {
     if (state.busy || !state.session || !state.camera) return;
     const distance = zoomDistance(state.camera.distance, factor);
     if (distance === state.camera.distance) return;
-    overviewSize = null;
+    takeCameraControl();
     state.camera.distance = distance;
     scheduleDraw();
   }
@@ -907,8 +909,23 @@ export function boot(entry) {
     scheduleDraw();
   }
   function fitOverview({width, height}) {
+    paintedFraming=manualFraming=null;
     overviewSize = {width, height};
     state.camera = fitSceneOverview(state.session.scene, width, height);
+  }
+  function takeCameraControl() {
+    manualFraming=paintedFraming; // Freeze what the user saw, not what a later resize paints.
+    overviewSize=null;
+  }
+  function editorOffset(rect) {
+    if(!state.session || !state.camera || state.range!=='overview' || !splitLayout.matches ||
+      editorPanel.hidden || !editorPanel.open){manualFraming=null;return 0;}
+    if(rect.height<=window.innerHeight)return 0; // Temporarily fits; keep the manual framing.
+    if(!overviewSize)return manualFraming ? manualFraming.offset*(rect.height/manualFraming.height) : 0;
+    if(rect.top>=0)return 0;
+    // This source bound is independent of scroll. Calculate it once per fitted view, not per scroll event.
+    overviewSize.room??=overviewScrollRoom(state.session.scene,state.camera,rect.width,rect.height);
+    return Math.min(-rect.top,overviewSize.room);
   }
   function scheduleDraw() {
     syncZoomButtons();
@@ -927,6 +944,7 @@ export function boot(entry) {
     photoSize.fit(rect);
     if (overviewSize && state.session && (width !== overviewSize.width || height !== overviewSize.height))
       fitOverview(rect);
+    paintedFraming={offset:editorOffset(rect),height};
     const ratio = Math.min(devicePixelRatio || 1, 2);
     if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
       canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
@@ -935,7 +953,7 @@ export function boot(entry) {
     ctx.fillStyle = INK.navy; ctx.fillRect(0, 0, width, height);
     state.hits = []; state.faces = [];
     if (!state.session || !state.camera) return;
-    const view = sceneProjection(state.camera,width,height);
+    const view = sceneProjection(state.camera,width,height,paintedFraming.offset);
     const points = state.session.scene.points || [];
     const stride = state.renderPlan?.stride ?? 1;
     const selectedBox=selection(), focused=state.range==='focus' && selectedBox;
@@ -1017,6 +1035,7 @@ export function boot(entry) {
     state.savedMarks = new Map(); markLayer.replaceChildren(); targetView.clear(); $('crowded-marks').hidden = true;
     state.hits = []; state.faces = []; state.pointers.clear(); state.previousPinch = null;
     state.renderPlan = null; state.camera = null; overviewSize = null; focusLayer.clear();
+    paintedFraming=manualFraming=null;
     renderCategorySummary();
     $('canvas-empty').textContent = issue || '점군을 불러오는 중입니다…'; $('canvas-empty').hidden = false;
     $('source-badge').textContent = issue ? '출처 미확인' : '출처 확인 중';
@@ -1360,7 +1379,7 @@ export function boot(entry) {
     }
     if (!pointer.dragged) return;
     const rect = canvas.getBoundingClientRect();
-    overviewSize = null;
+    takeCameraControl();
     state.camera = moveCamera(state.camera, dx, dy, rect.width, rect.height,
       event.shiftKey ? (state.mode === 'pan' ? 'orbit' : 'pan') : state.mode);
     scheduleDraw();
@@ -1394,7 +1413,7 @@ export function boot(entry) {
     else if (command.kind === 'zoom') adjustZoom(command.factor);
     else if (command.kind === 'move') {
       const rect = canvas.getBoundingClientRect();
-      overviewSize = null;
+      takeCameraControl();
       state.camera = moveCamera(state.camera, command.dx, command.dy, rect.width, rect.height,
         command.mode);
     }
@@ -1415,8 +1434,16 @@ export function boot(entry) {
   // outside ResizeObserver delivery so a real size change cannot feed back into that pass.
   new ResizeObserver(() => requestAnimationFrame(renderPhotoThumb)).observe(photoInset.querySelector('.photo-thumb'));
   const sizeChoices = photoInset.querySelector('#camera-size-controls');
-  window.addEventListener('resize', () => { if (!sizeChoices.hidden) drawPhotoControlsNow(); });
+  window.addEventListener('resize', () => {
+    if (!sizeChoices.hidden) drawPhotoControlsNow();
+    else if (manualFraming?.offset) scheduleDraw(); // The viewport can cross the canvas height without resizing the canvas.
+  });
   const dockResize = new ResizeObserver(scheduleDraw);
   dockResize.observe(photoInset); dockResize.observe(canvas); dockResize.observe(sizeChoices);
+  window.addEventListener('scroll',()=>{
+    if(!overviewSize || !editorPanel.open || editorPanel.hidden || !splitLayout.matches)return;
+    const rect=canvas.getBoundingClientRect();
+    if(rect.bottom>0 && rect.top<window.innerHeight && editorOffset(rect)!==paintedFraming?.offset)scheduleDraw();
+  },{passive:true});
   loadQueue();
 }
