@@ -1,3 +1,5 @@
+import {clearDock,containsPin,resizeWindow} from './camera_window_geometry.mjs?v=public19';
+
 // All dimensions are border-box CSS pixels, in the actual point viewport (not the window).
 export function clampInsetWidth(requested, viewport, card, thumb) {
   if (!Number.isFinite(requested) || ![viewport, card, thumb].every(r =>
@@ -12,6 +14,8 @@ export function clampInsetWidth(requested, viewport, card, thumb) {
 }
 
 const covers = (r,p) => r && p && p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
+const localRect = (box,view) => ({left:box.left-view.left,top:box.top-view.top,width:box.width,height:box.height});
+const localPointer = (event,view) => ({x:event.clientX-(view.left ?? 0),y:event.clientY-(view.top ?? 0)});
 // Canvas-local rectangle. Don't strand choices below the fold when the visible strip can fit them.
 function pinMenu(viewport, tools, screen, anchor, nameWidth) {
   const clamp = (n,lo,hi) => Math.max(lo,Math.min(n,hi));
@@ -33,30 +37,74 @@ function pinMenu(viewport, tools, screen, anchor, nameWidth) {
 export function createCameraInsetSize(panel, canvas, requestLayout, placeChoices = requestLayout) {
   const handle = panel.querySelector('#camera-resize'), thumb = panel.querySelector('.photo-thumb');
   const choices = panel.querySelector('#camera-size-controls');
-  const property = '--photo-user-width';
-  let preferred = null; // null lets the responsive stylesheet size the open photo.
-  let drag = null, ignorePointerClick = false, menuPin = null;
+  let preferred = {}; // Missing axes/position belong to the responsive stylesheet.
+  let drag = null, ignorePointerClick = false, menuPin = null, selectedPin = null;
   const bound = (px, viewport) => clampInsetWidth(px, viewport, panel.getBoundingClientRect(), thumb.getBoundingClientRect());
-  function paintWidth(width) {
-    if (width === null) panel.style.removeProperty(property);
-    else if (panel.style.getPropertyValue(property) !== `${width}px`) panel.style.setProperty(property, `${width}px`);
+  function paint(key, px) {
+    const name = `--photo-${key}`, old = panel.style.getPropertyValue(name);
+    if (px == null) { if (old) panel.style.removeProperty(name); }
+    else if (old !== `${px}px`) panel.style.setProperty(name, `${px}px`);
+  }
+  function flag(key, on) {
+    if (on && !(key in panel.dataset)) panel.dataset[key] = '';
+    else if (!on && key in panel.dataset) delete panel.dataset[key];
+  }
+  function paintSize({width, height, left, top, corner}) {
+    paint('user-width',width); paint('user-height',height); paint('left',left); paint('top',top);
+    flag('windowHeight',height != null); flag('windowRect',left != null);
+    if (corner && panel.dataset.corner !== corner) panel.dataset.corner = corner;
+  }
+  function minimumHeightAt(width) {
+    paint('user-width',width);
+    let photo = thumb.getBoundingClientRect();
+    if ('windowHeight' in panel.dataset && photo.height <= 44) {
+      // A squeezed flex thumbnail can already be at its floor while the caption overflows.
+      // Measure natural chrome at the new width, then paint the final height before returning.
+      paint('user-height',null); flag('windowHeight',false);
+      photo = thumb.getBoundingClientRect();
+    }
+    return Math.max(0,panel.getBoundingClientRect().height-photo.height)+44;
+  }
+  function constrained(size, viewport) {
+    if (size.height != null) {
+      const start = {left:6,top:6,...size,width:size.width ?? panel.getBoundingClientRect().width};
+      const rect = resizeWindow(start,'',0,0,viewport,w=>minimumHeightAt(size.width == null ? null : w));
+      if (!rect) return null;
+      if (size.left != null) return {...rect,corner:size.corner};
+      return {width:size.width == null ? null : rect.width,height:rect.height}; // Keep CSS docking.
+    }
+    if (size.width == null) return {};
+    const width = bound(size.width, viewport); // The legacy header drag can still use the natural photo aspect.
+    return width === null ? null : {width};
   }
   function fit(viewport = canvas.getBoundingClientRect()) {
-    if (preferred === null || !panel.open) return;
-    const width = bound(preferred, viewport);
-    if (width !== null) paintWidth(width); // Rotation may temporarily constrain the preference.
+    if (!panel.open || (preferred.width == null && preferred.height == null)) return;
+    const next = constrained(preferred,viewport);
+    if (next) paintSize(next); // Rotation may temporarily constrain the preference.
   }
-  function resize(px) {
+  function resize(px, axis='width', height=preferred.height) {
     if (!panel.open) return;
-    if (px !== null) {
-      px = bound(px, canvas.getBoundingClientRect());
-      if (px === null) return;
+    const view = canvas.getBoundingClientRect();
+    let next;
+    if (px === null) next = {};
+    else if (preferred.left == null) next = constrained({...preferred,height,[axis]:px},view);
+    else {
+      const start = localRect(panel.getBoundingClientRect(),view), corner = preferred.corner;
+      const edge = axis === 'width' ? (corner.endsWith('r') ? 'w' : 'e') : (corner.startsWith('b') ? 'n' : 's');
+      const delta = (px-start[axis]) * (edge === 'w' || edge === 'n' ? -1 : 1);
+      const rect = resizeWindow(start,edge,delta,delta,view,minimumHeightAt,selectedPin);
+      if (rect) next = {...rect,corner};
     }
-    preferred = px;
-    paintWidth(px);
+    if (!next) return;
+    preferred = next;
+    paintSize(preferred);
     if (choices.hidden) requestLayout(); else placeChoices();
   }
-  const step = direction => resize(panel.getBoundingClientRect().width + direction * 24);
+  function step(direction,axis='width') {
+    const card = panel.getBoundingClientRect();
+    // Take the height before changing the width: the untouched thumbnail has a CSS aspect ratio.
+    resize(card[axis]+direction*24,axis,card.height);
+  }
   function showChoices(open) {
     if (choices.hidden === !open) return;
     choices.hidden = !open;
@@ -70,40 +118,58 @@ export function createCameraInsetSize(panel, canvas, requestLayout, placeChoices
   }
   function finish(cancel) {
     if (!drag) return;
-    const {id, before, moved} = drag;
+    const {id, target, before, moved} = drag;
     drag = null; // A normal release also generates lostpointercapture.
-    ignorePointerClick = cancel || moved;
+    if (target === handle) ignorePointerClick = cancel || moved;
     if (cancel) {
       preferred = before;
-      paintWidth(before);
+      paintSize(before);
       fit();
     }
-    if (handle.hasPointerCapture(id)) handle.releasePointerCapture(id);
-    requestLayout(); // The dock can now yield to the selected anchor/name again.
+    if (target.hasPointerCapture(id)) target.releasePointerCapture(id);
+    requestLayout();
   }
-  handle.addEventListener('pointerdown', event => {
-    if (!panel.open || event.button !== 0 || !event.isPrimary || drag) return;
-    event.preventDefault(); event.stopPropagation();
-    handle.focus({preventScroll:true});
-    handle.setPointerCapture(event.pointerId);
-    drag = {id:event.pointerId, corner:panel.dataset.corner, x:event.clientX, y:event.clientY,
-      width:panel.getBoundingClientRect().width, before:preferred, moved:false};
-    ignorePointerClick = false;
-  });
   function track(event) {
-    const dx = event.clientX - drag.x;
-    if (!drag.moved && Math.hypot(dx, event.clientY - drag.y) < 4) return;
-    drag.moved = true;
-    showChoices(false);
-    if (dx || preferred !== drag.before) resize(drag.width + (drag.corner.endsWith('r') ? -dx : dx));
+    const view = canvas.getBoundingClientRect(), {x,y} = localPointer(event,view), {edge,start} = drag;
+    const dx = x-drag.x, dy = y-drag.y;
+    if (edge) {
+      if (!drag.moved && !(/[ew]/.test(edge) && dx) && !(/[ns]/.test(edge) && dy)) return;
+      const next = resizeWindow(start,edge,dx,dy,view,minimumHeightAt,selectedPin,drag.last);
+      if (!next) return;
+      drag.moved = true; drag.last = next;
+      preferred = {...next,corner:drag.corner};
+      paintSize(preferred); requestLayout();
+    } else {
+      if (!drag.moved && Math.hypot(dx,dy) < 4) return;
+      drag.moved = true;
+      showChoices(false);
+      if (dx || preferred !== drag.before) resize(start.width + (drag.corner.endsWith('r') ? -dx : dx));
+    }
   }
-  for (const type of ['pointermove','pointerup','pointercancel','lostpointercapture']) {
-    handle.addEventListener(type, event => {
-      if (!drag || event.pointerId !== drag.id) return;
-      event.stopPropagation();
-      if (type === 'pointermove' || type === 'pointerup') track(event);
-      if (type !== 'pointermove') finish(type !== 'pointerup');
+  function bindGrip(target, edge) {
+    target.addEventListener('pointerdown', event => {
+      if (!panel.open || event.button !== 0 || !event.isPrimary || drag) return;
+      event.preventDefault(); event.stopPropagation();
+      const view = canvas.getBoundingClientRect();
+      drag = {id:event.pointerId,target,edge,corner:panel.dataset.corner,...localPointer(event,view),
+        start:localRect(panel.getBoundingClientRect(),view),before:preferred,moved:false};
+      handle.focus({preventScroll:true}); target.setPointerCapture(event.pointerId);
+      if (edge) showChoices(false); else ignorePointerClick = false;
     });
+    for (const type of ['pointermove','pointerup','pointercancel','lostpointercapture']) {
+      target.addEventListener(type, event => {
+        if (drag?.target !== target || event.pointerId !== drag.id) return;
+        event.stopPropagation();
+        if (type === 'pointermove' || type === 'pointerup') track(event);
+        if (type !== 'pointermove') finish(type !== 'pointerup');
+      });
+    }
+  }
+  bindGrip(handle,null);
+  for (const target of panel.querySelectorAll?.('#scene-photo-content > [data-photo-edge]') ?? []) {
+    target.style.touchAction = 'none';
+    bindGrip(target,target.dataset.photoEdge);
+    target.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); });
   }
   function escape(event) {
     if (event.key !== 'Escape' || (choices.hidden && !drag)) return;
@@ -136,15 +202,23 @@ export function createCameraInsetSize(panel, canvas, requestLayout, placeChoices
   }, true);
   panel.querySelector('#camera-size-smaller').addEventListener('click', () => step(-1));
   panel.querySelector('#camera-size-larger').addEventListener('click', () => step(1));
+  panel.querySelector('#camera-size-shorter')?.addEventListener('click', () => step(-1,'height'));
+  panel.querySelector('#camera-size-taller')?.addEventListener('click', () => step(1,'height'));
   panel.querySelector('#camera-size-reset').addEventListener('click', () => resize(null));
   panel.addEventListener('focusout', event => {
     if (!choices.hidden && event.relatedTarget !== handle && !choices.contains(event.relatedTarget)) showChoices(false);
   });
-  panel.addEventListener('toggle', () => { if (!panel.open) { finish(true); showChoices(false); } });
+  panel.addEventListener('toggle', () => {
+    if (panel.open) fit();
+    else { finish(true); showChoices(false); paintSize({}); } // Compact CSS dock; keep the open preference.
+    requestLayout();
+  });
   handle.addEventListener('keydown', event => {
     if (drag || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.isComposing) return;
     if (event.key === 'ArrowRight') step(1);
     else if (event.key === 'ArrowLeft') step(-1);
+    else if (event.key === 'ArrowDown') step(1,'height');
+    else if (event.key === 'ArrowUp') step(-1,'height');
     else if (event.key === 'Home') resize(null);
     else return;
     event.preventDefault(); event.stopPropagation();
@@ -166,10 +240,22 @@ export function createCameraInsetSize(panel, canvas, requestLayout, placeChoices
   // Keep the native buttons in their original tab order, but pin their visible rectangle
   // to the canvas, not to a changing card edge. Reconsider on rotation or a newly occluded anchor.
   function dock(viewport, pick, anchor, nameWidth=0) {
+    selectedPin = anchor;
     const card = () => panel.getBoundingClientRect();
     const setCorner = corner => { if (panel.dataset.corner !== corner) panel.dataset.corner = corner; };
+    const manual = panel.open && preferred.left != null;
+    if (manual && !drag && anchor) {
+      const box = card();
+      if (containsPin(localRect(box,viewport),anchor)) {
+        // A reprojected pin might already be inside the starting box. Yield once, not on every draw.
+        const {left,top,corner,width} = clearDock(box,viewport,pick(box,menuPin),anchor);
+        preferred = {...preferred,left,top,corner};
+        if (width < box.width) preferred.width = width;
+        fit(viewport);
+      }
+    }
     if (choices.hidden || !panel.open) {
-      setCorner(drag?.corner ?? pick(card()));
+      if (!manual) setCorner(drag?.corner ?? pick(card()));
       return [card()];
     }
     const tools = choices.getBoundingClientRect(), win = panel.ownerDocument.defaultView, view = win.visualViewport;
@@ -177,12 +263,12 @@ export function createCameraInsetSize(panel, canvas, requestLayout, placeChoices
     if (!menuPin || viewport.width !== menuPin.vw || viewport.height !== menuPin.vh || screenHeight !== menuPin.sh ||
         tools.width !== menuPin.w || tools.height !== menuPin.h || covers(menuPin,anchor)) {
       unpin();
-      setCorner(pick(footprint())); // Pick the initial, adjacent menu and photo together.
+      if (!manual) setCorner(pick(footprint())); // Pick the initial, adjacent menu and photo together.
       const adjacent = choices.getBoundingClientRect();
       menuPin = {...pinMenu(viewport,adjacent,{top:screenTop,bottom:screenTop+screenHeight},anchor,nameWidth),
         vw:viewport.width, vh:viewport.height, sh:screenHeight, w:adjacent.width, h:adjacent.height, corner:panel.dataset.corner};
     }
-    setCorner(drag?.corner ?? pick(card(), menuPin));
+    if (!manual) setCorner(drag?.corner ?? pick(card(), menuPin));
     const box = card(), corner = panel.dataset.corner;
     // Measure from the *docked* edges: a wrapping caption or a thumbnail repaint cannot
     // move the choices between layout and the next ResizeObserver callback.

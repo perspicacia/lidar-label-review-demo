@@ -1,4 +1,4 @@
-import {createSession, sameDecision, saveAndVerify, validateDecision} from './triage_core.mjs?v=public17';
+import {createSession, sameDecision, saveAndVerify, validateDecision} from './triage_core.mjs?v=public19';
 
 // No secondary position store. Bare links resume a partly reviewed frame using only verified counts.
 export function resumeFrameIndex(frames) {

@@ -62,6 +62,24 @@ textarea { display: block; width: 100%; resize: vertical; }
   border: 1px solid var(--line); background: var(--night);
 }
 .workspace > * { min-width: 0; }
+/* Share the original join: the handle costs neither panel any width and stops above the list. */
+#workspace-divider, #rail-size-options { display: none; }
+@media (min-width: 900px) {
+  .workspace { grid-template-columns: minmax(0, 1fr) var(--rail-width, clamp(280px, 19%, 310px)); }
+  #workspace-divider { display: block; grid-area: view; justify-self: end; align-self: stretch; position: relative; z-index: 3;
+    width: 12px; margin-right: -6px; cursor: col-resize; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #workspace-divider::before, #workspace-divider::after { content: ''; position: absolute; pointer-events: none; }
+  #workspace-divider::before { inset: 0 auto 0 50%; width: 2px; transform: translateX(-50%); background: var(--night-rule); }
+  #workspace-divider::after { top: min(32%, 180px); left: 50%; transform: translateX(-50%); box-sizing: border-box; width: 8px; height: 40px;
+    border: 1px solid #829bb6; border-radius: 5px; background: linear-gradient(var(--pale),var(--pale)) center / 2px 19px no-repeat var(--brand-header); }
+  #workspace-divider:hover::before, #workspace-divider:focus-visible::before, #workspace-divider[data-dragging]::before { background: #93c5ff; }
+  #workspace-divider:focus-visible { outline: 2px solid #ffcb8a; outline-offset: -2px; }
+  #rail-size-options:not([hidden]) { display: flex; position: fixed; z-index: 6; gap: 4px; padding: 4px; border: 1px solid var(--night-rule);
+    border-radius: 5px; color: var(--pale); background: var(--brand-header); box-shadow: 0 2px 7px #10243a66; }
+  #rail-size-options button { min-width: 44px; background: var(--night-bar); color: var(--pale); }
+  #rail-size-options button:hover:not(:disabled) { background: var(--brand-action); }
+  #rail-size-options :focus-visible { outline: 2px solid #ffcb8a; outline-offset: -3px; }
+}
 .view-area { grid-area: view; background: var(--night); color: var(--pale); }
 .view-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 0 5px; padding: 0 9px 0 14px; border-bottom: 1px solid var(--night-rule); background: var(--night-bar); }
 .view-label { margin-right: auto; font-size: .9375rem; font-weight: 700; }
@@ -111,7 +129,7 @@ textarea { display: block; width: 100%; resize: vertical; }
 .canvas-empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 12px; text-align: center; color: var(--pale); pointer-events: none; }
 .canvas-target, .canvas-density { position: absolute; top: 10px; pointer-events: none; color: var(--pale); background: #17212be8; line-height: 1.3; }
 .canvas-target {
-  left: 8px; top: 6px; width: max-content; max-width: min(70%, 22rem); display: flex; align-items: center;
+  left: 8px; top: 6px; width: max-content; max-width: min(70%, 22rem, var(--beside-photo, 100%)); display: flex; align-items: center;
   flex-wrap: wrap; gap: 2px 6px; padding: 3px 7px 3px 4px; border: 1px solid #edf4fe; border-radius: 5px;
   background: #122a44; color: #fff; font-size: .8125rem; box-shadow: 0 1px 3px #0c172c; overflow-wrap: anywhere;
 }
@@ -469,14 +487,14 @@ summary::-webkit-details-marker { display: none; }
    by two CSS pixels, particularly noticeable in the smallest window. */
 #scene-photo .photo-thumb::after { content: ''; position: absolute; inset: 0; border-block: 1px solid #617891; pointer-events: none; }
 /* The handle and the native fold share the original header height, never its hit target. */
-#scene-photo[open] { container: front-photo / inline-size; }
+#scene-photo[open] { container: front-photo / inline-size; border-radius: 1px; } /* Keep the outer corners grabbable. */
 #scene-photo[open] > #scene-photo-toggle { width: calc(100% - 44px); word-break: keep-all; }
 #scene-photo[open][data-corner$=r] > #scene-photo-toggle { margin-left: 44px; }
 #camera-resize, #camera-size-controls button { color: var(--pale); background: var(--night-bar); border-color: var(--rule); }
 #camera-resize { position: absolute; top: 0; right: 0; display: grid; place-content: center; justify-items: center; gap: 1px;
   width: 44px; height: 44px; padding: 0; border: 0; border-left: 1px solid var(--night-rule); border-radius: 0;
-  cursor: ew-resize; touch-action: none; user-select: none; -webkit-user-select: none; font-size: .75rem; line-height: 1.1; }
-#camera-resize svg { pointer-events: none; width: 18px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+  cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; font-size: .75rem; line-height: 1.1; }
+#camera-resize svg { pointer-events: none; width: 18px; height: 8px; fill: currentColor; }
 #scene-photo[data-corner$=r] #camera-resize { right: auto; left: 0; border: 0; border-right: 1px solid var(--night-rule); }
 /* Remove the closed details box itself; content-visibility alone can retain stale child rectangles. */
 #scene-photo:not([open])::details-content { display: none; }
@@ -489,22 +507,61 @@ summary::-webkit-details-marker { display: none; }
 }
 /* The occasional size choices open toward the cloud, not over the photo or its actions. */
 #scene-photo:has(#camera-size-controls:not([hidden])) { overflow: visible; }
-#camera-size-controls { position: absolute; left: calc(100% + 4px); top: 0; display: grid; gap: 2px; padding: 2px;
+#camera-size-controls { position: absolute; left: calc(100% + 4px); top: 0; display: grid; grid-template-columns: repeat(2, max-content); gap: 2px; padding: 2px;
   border: 1px solid var(--rule); border-radius: 4px; background: var(--brand-header); }
 #camera-size-controls button { min-width: 44px; min-height: 44px; padding: 2px 4px; white-space: nowrap; font-size: .8125rem; }
+#camera-size-reset { grid-column: 1 / -1; }
 #scene-photo[data-corner$=r] #camera-size-controls { left: auto; right: calc(100% + 4px); }
 #scene-photo[data-corner^=b] #camera-size-controls { top: auto; bottom: 0; }
 #scene-photo #camera-size-controls[data-pinned] { inset: var(--choices-y) auto auto var(--choices-x); width: max-content; z-index: 1; }
 #scene-photo[data-corner$=r] #camera-size-controls[data-pinned] { left: auto; right: var(--choices-x); }
 #scene-photo[data-corner^=b] #camera-size-controls[data-pinned] { top: auto; bottom: var(--choices-y); }
-/* On a short landscape only a strip of the canvas is above the fold. Keep all three targets in it. */
-@media (orientation: landscape) and (max-height: 24rem) { #camera-size-controls { grid-auto-flow: column; } }
+/* The short landscape keeps the optional controls in one visible row. */
+@media (orientation: landscape) and (max-height: 24rem) {
+  #camera-size-controls { grid-template-columns: repeat(5, max-content); }
+  #camera-size-reset { grid-column: auto; }
+}
 #scene-photo :is(#camera-resize, #camera-size-controls button):hover { background: var(--brand-action); }
 #scene-photo :is(#camera-resize, #camera-size-controls button):focus-visible { outline: 2px solid #ffcb8a; outline-offset: -3px; }
 #scene-photo figcaption { margin: 0; padding: 3px 7px 4px; color: #d9e6f3; font-size: .75rem; line-height: 1.3; }
 #scene-photo[data-sync=reference] #camera-status { color: #ffcf95; }
 #camera-reference { position: absolute; inset: 0; width: 100%; min-height: 44px; padding: 0 3px; color: #ffdbad; background: var(--brand-canvas); border: 0; font-size: .8125rem; }
 #camera-reference:hover:not(:disabled) { color: white; background: var(--brand-header); }
+
+/* The window frame, rather than the image, follows the grabbed edge. Keep the native
+   details layout untouched until the operator has explicitly chosen a height. */
+#scene-photo[open][data-window-rect] { inset: var(--photo-top) auto auto var(--photo-left); }
+#scene-photo[open][data-window-height] { display: flex; flex-direction: column; height: var(--photo-user-height); }
+#scene-photo[data-window-height] > summary, #scene-photo[data-window-height] figcaption { flex: none; }
+#scene-photo[open][data-window-height]::details-content,
+#scene-photo[open][data-window-height] #scene-photo-content { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; }
+#scene-photo[open][data-window-height] .photo-thumb { flex: 1 1 0; min-height: 0; aspect-ratio: auto; }
+#scene-photo { --frame-hit: 9px; --corner-hit: 18px; --frame-grip: #c5d9eb; }
+@media (pointer: coarse) { #scene-photo { --frame-hit: 13px; --corner-hit: 22px; } }
+#scene-photo [data-photo-edge] { position: absolute; z-index: 2; touch-action: none; user-select: none; -webkit-user-select: none; }
+#scene-photo:not([open]) [data-photo-edge] { display: none; }
+#scene-photo :is([data-photo-edge=n],[data-photo-edge=s]) { left: var(--corner-hit); right: var(--corner-hit); height: var(--frame-hit); cursor: ns-resize; }
+#scene-photo :is([data-photo-edge=w],[data-photo-edge=e]) { top: var(--corner-hit); bottom: var(--corner-hit); width: var(--frame-hit); cursor: ew-resize; }
+#scene-photo :is([data-photo-edge^=n]) { top: -1px; }
+#scene-photo :is([data-photo-edge^=s]) { bottom: -1px; }
+#scene-photo :is([data-photo-edge$=e]) { right: -1px; }
+#scene-photo :is([data-photo-edge$=w]) { left: -1px; }
+#scene-photo :is([data-photo-edge=ne],[data-photo-edge=sw],[data-photo-edge=nw],[data-photo-edge=se]) { width: var(--corner-hit); height: var(--corner-hit); }
+#scene-photo :is([data-photo-edge=nw],[data-photo-edge=se]) { cursor: nwse-resize; }
+#scene-photo :is([data-photo-edge=ne],[data-photo-edge=sw]) { cursor: nesw-resize; }
+/* Diagonal grip on the corner facing the open scene; the other seven borders also work. */
+#scene-photo :is([data-photo-edge=ne],[data-photo-edge=nw],[data-photo-edge=se],[data-photo-edge=sw])::after {
+  content: ''; position: absolute; bottom: 2px; right: 2px; width: 11px; height: 11px; pointer-events: none;
+  clip-path: polygon(100% 0,100% 100%,0 100%); background: repeating-linear-gradient(-45deg, transparent 0 2px, var(--frame-grip) 2px 3.5px, transparent 3.5px 5px);
+}
+#scene-photo [data-photo-edge=ne] { transform: scaleY(-1); }
+#scene-photo [data-photo-edge=nw] { transform: scale(-1); }
+#scene-photo [data-photo-edge=sw] { transform: scaleX(-1); }
+#scene-photo [data-photo-edge]::after { opacity: 0; }
+#scene-photo[data-corner=tl] [data-photo-edge=se]::after, #scene-photo[data-corner=tr] [data-photo-edge=sw]::after,
+#scene-photo[data-corner=bl] [data-photo-edge=ne]::after, #scene-photo[data-corner=br] [data-photo-edge=nw]::after,
+#scene-photo [data-photo-edge]:is(:hover,:active)::after { opacity: 1; }
+#scene-photo:has([data-photo-edge]:is(:hover,:active)) { border-color: var(--frame-grip); }
 @media (max-width: 730px) { #scene-photo { --photo-width: clamp(104px, 30%, 142px); } }
 
 /* Use the available landscape width for the frame controls and point evidence. */

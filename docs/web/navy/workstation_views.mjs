@@ -1,4 +1,4 @@
-import { INK, sourceOutline } from './mira_render.mjs?v=public17';
+import { INK, sourceOutline } from './mira_render.mjs?v=public19';
 
 // Publisher length/width/height, in metres. Front presents −Y on the right, with +Z still up.
 const AXES = { top: [0,1,1], front: [1,2,-1], side: [0,2,1] };
@@ -127,7 +127,10 @@ export function photoWindow(lines, iw, ih, w, h) {
 }
 export function paintPhotoDetail(canvas, image, lines) {
   const r=canvas.parentElement.getBoundingClientRect(), w=r.width,h=r.height;
-  const crop=photoWindow(lines,image.naturalWidth,image.naturalHeight,w,h);if(!crop)return false;
+  if(![w,h].every(n=>Number.isFinite(n)&&n>0))return false;
+  // The normal 1.95:1 thumbnail defines the evidence crop. A hand-resized window
+  // fits that same image and its lines, rather than zooming when just one edge moves.
+  const crop=photoWindow(lines,image.naturalWidth,image.naturalHeight,1.95,1);if(!crop)return false;
   const d=Math.min(globalThis.devicePixelRatio||1,2);canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);
   const ctx=canvas.getContext('2d');if(!ctx)return false;
   const [sx,sy,sw,sh]=crop, scale=Math.min(w/sw,h/sh), left=(w-sw*scale)/2,top=(h-sh*scale)/2;

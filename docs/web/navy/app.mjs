@@ -1,19 +1,20 @@
-import { createSession, TRIAGE, CATEGORIES, visibleBoxes, nextBoxId, nextUnreviewed, savedReviewMarks, nextFrameIndex, draftFor, pointRenderPlan, rebaseVerifiedDraftBases, humanProposal, humanProposalSummary, humanDecisionStatus, excludedFrameIds, sourceBadgeText, pickBoxAt, cameraShortcut, zoomDistance, publisherClassLabel, displayTriageReason } from './triage_core.mjs?v=public17';
-import {createReviewAutosaver, resumeFrameIndex} from './review_autosave.mjs?v=public17';
+import { createSession, TRIAGE, CATEGORIES, visibleBoxes, nextBoxId, nextUnreviewed, savedReviewMarks, nextFrameIndex, draftFor, pointRenderPlan, rebaseVerifiedDraftBases, humanProposal, humanProposalSummary, humanDecisionStatus, excludedFrameIds, sourceBadgeText, pickBoxAt, cameraShortcut, zoomDistance, publisherClassLabel, displayTriageReason } from './triage_core.mjs?v=public19';
+import {createReviewAutosaver, resumeFrameIndex} from './review_autosave.mjs?v=public19';
 import { boxCorners } from './core.mjs?v=2401';
 import { fitSceneOverview, fitSourceCamera, sceneProjection, moveSceneCamera as moveCamera, focusNeighborhood, sampleProjection,
-  paintCropRows, paintSourceWire, INK, EDGES } from './mira_render.mjs?v=public17';
+  paintCropRows, paintSourceWire, INK, EDGES } from './mira_render.mjs?v=public19';
 import { validateCameraManifest, verifyCameraResponse, cameraStatus } from './camera_core.mjs?v=2401';
 import { validateProjectionIndex, segmentsForBox } from './camera_projection.mjs?v=2401';
-import { validateCategoryIndex, summarizeCategories } from './category_summary.mjs?v=public17';
+import { validateCategoryIndex, summarizeCategories } from './category_summary.mjs?v=public19';
 import { paintReviewMarks } from './review_mark_layer.mjs?v=2401';
-import {createSceneTargetView} from './scene_target_view.mjs?v=public17';
-import {chooseInsetCorner} from './camera_inset_layout.mjs?v=public17';
-import {createCameraInsetSize} from './camera_inset_size.mjs?v=public17';
+import {createSceneTargetView} from './scene_target_view.mjs?v=public19';
+import {chooseInsetCorner} from './camera_inset_layout.mjs?v=public19';
+import {createCameraInsetSize} from './camera_inset_size.mjs?v=public19';
+import {bindWorkspaceDivider} from './workspace_divider.mjs?v=public19';
 
 import { loadFocusFrame, cropFocusPoints } from './focus_cloud.mjs?v=public2';
-import {createFaceResizeEditor} from './face_resize.mjs?v=public17';
-import { createFocusLayer, paintPhotoDetail } from './workstation_views.mjs?v=public17';
+import {createFaceResizeEditor} from './face_resize.mjs?v=public19';
+import { createFocusLayer, paintPhotoDetail } from './workstation_views.mjs?v=public19';
 
 export async function loadCameraIndex(fetcher, frames) {
   const response = await fetcher('/web/cameras/selected.json?v=1', { cache: 'no-store' });
@@ -130,14 +131,16 @@ export function presentReviewInputs(draft, showNote, advanced) {
 // binds or paints, not just the presence of the outer SVG group.
 const shellParts = [
   ['cloud'], ['review-mark-key'], ['return-to-size'],
-  ['review-workspace', ':scope > nav#review-caption + section#worklist'],
+  ['review-workspace', ':scope > nav#review-caption + section#worklist', ':scope > #workspace-divider[role="separator"]'],
+  ['rail-size-options', 'button#rail-narrower', 'button#rail-default', 'button#rail-wider'],
   ['review-caption', '#progress', 'a#open-worklist', 'button#guide-open'],
   ['worklist', 'button[data-filter="blue"][aria-label^="초록"]'],
   ['view-area', '.canvas-wrap > details#scene-photo'],
   ['scene-photo', 'summary#scene-photo-toggle', 'figure#scene-photo-content', '#camera-preview', '#camera-detail',
     '#camera-reference', '#camera-expand', '#photo-placeholder', '#camera-status', '#photo-evidence'],
   ['scene-photo-content', '.photo-thumb', 'button#camera-resize', '#camera-size-controls',
-    ...['smaller', 'larger', 'reset'].map(id => `#camera-size-controls button#camera-size-${id}`)],
+    ...['n','s','e','w','ne','nw','se','sw'].map(edge => `[data-photo-edge="${edge}"]`),
+    ...['smaller', 'larger', 'shorter', 'taller', 'reset'].map(id => `#camera-size-controls button#camera-size-${id}`)],
   ['scene-locator', 'g.locator-halo path.locator-brackets-under', 'g.locator-halo path.locator-leader-under',
     'path.locator-brackets', 'path.locator-leader', 'circle.locator-pin'],
   ['canvas-target', '.locator-mode', '.locator-name', '.locator-id', '.locator-outside'],
@@ -154,7 +157,7 @@ export function currentShell(doc, loc, currentEntry = true) {
     const parent = doc.getElementById(id);
     return parent && parts.every(selector => parent.querySelector(selector));
   })) return true;
-  const url = new URL(loc.href), key = 'scene_release', release = 'public17';
+  const url = new URL(loc.href), key = 'scene_release', release = 'public19';
   if (!url.searchParams.getAll(key).includes(release)) {
     // Mutating searchParams would re-encode the user's query or replace an older marker.
     url.search += `${url.search ? '&' : '?'}${key}=${release}`;
@@ -172,6 +175,7 @@ export function boot(entry) {
   const fetch = entry.openTransport();
   if (typeof fetch !== 'function') throw new TypeError('검수 자료 연결이 필요합니다.');
   const $ = id => document.getElementById(id);
+  bindWorkspaceDivider($('review-workspace'));
   const showNote = bindDisclosure($('note-toggle'), $('note-fields'));
   const showWorklist = bindDisclosure($('worklist-toggle'), $('worklist-body'));
   $('open-worklist').addEventListener('click', () => showWorklist(true));
@@ -447,11 +451,18 @@ export function boot(entry) {
     try {
       const seg=checkedSegments();
       if(!seg){$('camera-status').textContent='선택 상자는 전방 사진 밖';return;}
-      if(!paintPhotoDetail($('camera-detail'),image,seg))return;
-      image.hidden=true;const c=$('camera-detail');c.hidden=false;c.dataset.box=state.selectedId;
-      c.dataset.frame=record.lidar_timestamp_ns;c.dataset.edges=String(seg.length);
+      // The caption and its line key share the user-sized window with the photo. Measure
+      // only after both have their final height, not while the key is temporarily hidden.
+      const c=$('camera-detail');image.hidden=true;c.hidden=false;
       $('camera-status').textContent=`상자 주변 · ${(Math.abs(record.delta_ns) / 1e6).toFixed(1)}ms 차이`;
-    }catch{state.projectionError='원본과 보정값이 맞지 않아 사진에 선을 표시하지 않습니다.';}
+      if(!paintPhotoDetail(c,image,seg)){
+        clearPhotoDetail();image.hidden=false;$('camera-status').textContent=cameraStatus(record);return;
+      }
+      c.dataset.box=state.selectedId;c.dataset.frame=record.lidar_timestamp_ns;c.dataset.edges=String(seg.length);
+    }catch{
+      clearPhotoDetail();image.hidden=false;$('camera-status').textContent=cameraStatus(record);
+      state.projectionError='원본과 보정값이 맞지 않아 사진에 선을 표시하지 않습니다.';
+    }
   }
   function updatePhotoAction() {
     const record = state.cameraReadyRecord;
@@ -980,7 +991,14 @@ export function boot(entry) {
     const box=bare?null:selectedBox;
     const target={box,frame:state.session.frame.timestamp_ns,corners:selectedCorners??[],width,height,blocked,
       editing:!!preview || (state.dirty && selectedDraft?.verdict==='correct')};
-    const plan=targetView.paint(target), badge=$('canvas-target');
+    // A tall custom window can leave less than one single-line name beside it on a phone.
+    // Let the name wrap in the actual free strip; do not move the grabbed edge or hide its ID.
+    const badge=$('canvas-target');
+    if(photoInset.open && photoInset.hasAttribute('data-window-height')){
+      const card=relative(photoInset), free=`${Math.max(1,Math.max(card.left,width-card.right)-7)}px`;
+      if(badge.style.getPropertyValue('--beside-photo')!==free)badge.style.setProperty('--beside-photo',free);
+    }else if(badge.style.getPropertyValue('--beside-photo'))badge.style.removeProperty('--beside-photo');
+    const plan=targetView.paint(target);
     const label=badge.hidden?null:relative(badge);
     const occupied=photoSize.dock(rect,(size,controls)=>chooseInsetCorner(width,height,size.width,size.height,
       {target:plan?.bounds,anchor:plan?.anchor,obstacles:label?[...blocked,label]:blocked,controls,

@@ -1,8 +1,9 @@
 // Run against an isolated, ready loopback page: use native coordinates rather than locator.click()/tap(),
 // which retarget a moving button. `page.mouse.click` must send trusted input (including on macOS WebKit).
 import assert from 'node:assert/strict';
+import {expectWidthOnly} from './camera_inset_resize.browser.mjs';
 
-const actions = ['smaller', 'larger', 'reset'];
+const actions = ['smaller', 'larger', 'shorter', 'taller', 'reset'];
 async function state(page) {
   return page.evaluate(async () => {
     await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
@@ -14,7 +15,7 @@ async function state(page) {
     const cloud = rect($('cloud')), pin = $('scene-locator').querySelector('circle');
     const hits = Object.fromEntries(Object.entries(buttons).map(([id,r]) => [id,
       document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('button')?.id === id]));
-    return {cloud, card:rect(panel), tools:rect($('camera-size-controls')), label:rect($('canvas-target')),
+    return {cloud, card:rect(panel), imageFrame:rect(panel.querySelector('.photo-thumb')), tools:rect($('camera-size-controls')), label:rect($('canvas-target')),
       anchor:[cloud.x+Number(pin.getAttribute('cx')),cloud.y+Number(pin.getAttribute('cy'))], hits,
       width:rect(panel).width, corner:panel.dataset.corner, buttons, menu:!$('camera-size-controls').hidden,
       focus:document.activeElement?.id, frame:view.dataset.frame, box:view.dataset.box, phase:$('saved-state').dataset.phase,
@@ -27,6 +28,32 @@ function center(r) { return [r.x+r.width/2, r.y+r.height/2]; }
 function sameReview(a,b) {
   for (const k of ['frame','box','phase','progress','verdict','note','photoSource','dialog','scroll']) assert.deepEqual(b[k],a[k],k);
 }
+
+// A ready, untouched page with room for normal width steps. Works without CDP in native WebKit too.
+export async function firstPhotoWidthSteps(page) {
+  const initial=await state(page), results=[];
+  const focusHandle=()=>page.evaluate(()=>document.getElementById('camera-resize').focus({preventScroll:true}));
+  for (const [input,delta] of [['larger',24],['smaller',-24],['ArrowRight',24],['ArrowLeft',-24]]) {
+    let before=await state(page);
+    assert.ok(!before.menu && await page.evaluate(()=>{
+      const p=document.getElementById('scene-photo');return p.open && !p.style.getPropertyValue('--photo-user-width') && !p.style.getPropertyValue('--photo-user-height');
+    }),'each input starts at the CSS default');
+    if (input.startsWith('Arrow')) {await focusHandle();await page.keyboard.press(input);}
+    else {
+      await page.mouse.click(...center(before.buttons['camera-resize']));before=await state(page);assert.ok(before.menu);
+      const id=`camera-size-${input}`;assert.ok(before.hits[id]);await page.mouse.click(...center(before.buttons[id]));
+    }
+    const after=await state(page);sameReview(initial,after);expectWidthOnly(before,after);
+    const target=Math.min((before.cloud.width-12)/2,Math.max(92,before.width+delta));
+    assert.ok(Math.abs(after.width-target)<.1,`${input}: ${before.width} → ${after.width}, expected ${target}`);
+    if (before.menu) {assert.ok(after.menu);checkExposed(after);await page.keyboard.press('Escape');}
+    results.push({input,before:[before.width,before.card.height],after:[after.width,after.card.height]});
+    await focusHandle();await page.keyboard.press('Home');
+    const reset=await state(page);sameReview(initial,reset);assert.deepEqual([reset.width,reset.card.height],[initial.width,initial.card.height]);
+  }
+  return results;
+}
+
 export async function clickMacPhotoChoice(page) {
   const before = await state(page);
   await page.mouse.click(...center(before.buttons['camera-resize']));
@@ -124,10 +151,11 @@ export async function keyboardSizeChoices(page) {
   const before = await state(page), key=k=>page.keyboard.press(k);
   const focus=id=>page.evaluate(id=>document.getElementById(id).focus({preventScroll:true}),id);
   await focus('camera-resize'); await key('Enter'); assert.ok((await state(page)).menu);
-  for(const [action,press] of [['smaller','Enter'],['larger','Space'],['reset','Enter']]) {
+  for(const [action,press] of [['smaller','Enter'],['larger','Space'],['shorter','Enter'],['taller','Space'],['reset','Enter']]) {
     await key('Tab');const s=await state(page);assert.equal(s.focus,`camera-size-${action}`);
     await key(press); const t=await state(page); sameReview(before,t);checkExposed(t);
     if(action==='smaller')assert.ok(t.width<s.width);if(action==='larger')assert.ok(t.width>s.width);
+    if(action==='shorter'||action==='taller') {assert.equal(t.width,s.width);assert.ok(action==='shorter'?t.card.height<s.card.height:t.card.height>s.card.height);}
   }
   await key('Tab');let s=await state(page);assert.equal(s.focus,'camera-expand');assert.ok(!s.menu,'Tab leaves without a trap');
   await focus('camera-resize');await key('Space');await key('Tab');await key('Escape');
