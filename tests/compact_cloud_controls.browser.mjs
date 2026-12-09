@@ -48,14 +48,16 @@ export function expectCloudControls(s, {oneRow, minCloudHeight, minFree}={}) {
   if(minFree!==undefined) assert.ok(s.free>=minFree,`visible cloud outside the open photo shrank (${s.free} < ${minFree})`);
 }
 
-// At this viewport the default panel is ~729px. Some engines can center a
-// three-line label inside a 44px button but paint the first/last line outside it.
+// Calibrate to the actual pane; page gutters and classic scrollbars are not part
+// of the filter row. At these widths WebKit can paint a third line outside a button.
 export async function checkIntermediateFilterLabels(page,url) {
   await watchFaces(page);
-  for(const width of [1016,1024,1040]) {
-    const faces=await openFaces(page,url,[width,600]); expectFirstFaces(faces);
-    const state=await cloudControls(page); expectCloudControls(state);
-    assert.ok(state.cloud.w>=720 && state.cloud.w<=750,'exercise the ambiguous intermediate widths');
+  const initial=await openFaces(page,url,[1024,600]);
+  const outside=1024-initial.cloud.width;
+  for(const pane of [720,729,749]) {
+    const faces=await openFaces(page,url,[Math.ceil(pane+outside),600]); expectFirstFaces(faces);
+    const state=await cloudControls(page); expectCloudControls(state,{oneRow:true});
+    assert.ok(state.cloud.w>=pane-.05 && state.cloud.w<pane+1.05,`exercise an actual ${pane}px pane`);
   }
 }
 

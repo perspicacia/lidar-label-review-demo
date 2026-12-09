@@ -27,13 +27,14 @@ textarea { display: block; width: 100%; resize: vertical; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .skip-link { position: fixed; z-index: 10; top: -90px; left: 12px; padding: 12px; background: var(--white); }
 .skip-link:focus { top: 8px; }
-/* Give spare screen width to the evidence, not to outer gutters or a growing form. */
+/* Reading space belongs to the text rows, not around the evidence grid. */
 .board {
   --gutter: clamp(4px, .65vw, 12px);
   --edge-left: max(var(--gutter), env(safe-area-inset-left));
   --edge-right: max(var(--gutter), env(safe-area-inset-right));
-  min-width: 0; padding: 0 var(--edge-right) 10px var(--edge-left);
+  min-width: 0; padding-bottom: 10px;
 }
+.synthetic, .source-strip { margin-left: var(--edge-left); margin-right: var(--edge-right); }
 .review-caption, .masthead, .frame-nav { display: flex; align-items: center; gap: 10px; }
 .review-caption {
   grid-area: shortcuts; justify-content: flex-end; flex-wrap: wrap; gap: 0 10px;
@@ -45,7 +46,6 @@ textarea { display: block; width: 100%; resize: vertical; }
 .synthetic { padding: 4px 14px; border: 1px solid #d7bc83; border-bottom: 0; background: #fff3d8; color: #734513; font-size: .875rem; font-weight: 650; }
 .masthead {
   --mast-pad: 15px; justify-content: space-between; min-height: 54px;
-  margin-left: calc(0px - var(--edge-left)); margin-right: calc(0px - var(--edge-right));
   padding: 3px calc(var(--edge-right) + var(--mast-pad)) 3px calc(var(--edge-left) + var(--mast-pad));
   color: #f6f9ff; background: var(--brand-header);
 }
@@ -59,7 +59,9 @@ textarea { display: block; width: 100%; resize: vertical; }
   display: grid; grid-template-columns: minmax(0, 1fr) clamp(280px, 19%, 310px);
   grid-template-areas: 'view faces' 'view judge' 'shortcuts shortcuts' 'queue queue';
   grid-template-rows: auto 1fr auto auto; gap: 0;
-  border: 1px solid var(--line); background: var(--night);
+  /* Use the available page width, excluding only an actual device cutout. */
+  margin-left: env(safe-area-inset-left, 0px); margin-right: env(safe-area-inset-right, 0px);
+  border-block: 1px solid var(--line); background: var(--night);
 }
 .workspace > * { min-width: 0; }
 /* Share the original join: the handle costs neither panel any width and stops above the list. */
